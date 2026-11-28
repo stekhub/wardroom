@@ -45,7 +45,7 @@ The keys can be turned off in the settings, section "Preferences". The setting i
 
 - **Binary groups are hidden.** Groups whose names show that they carry files, such as `alt.binaries.*`, do not appear in the list. To see them, turn "Hide binary groups" off in the settings, section "Ignored", and save.
 - **Ignore a group** with the button with the crossed-out eye in its row. The group no longer appears in the list. A group you are subscribed to cannot be ignored.
-- **A few groups are ignored from the start:** `misc.phone.mobile.android`, `alt.dvdnordic.org`, `free.usenet`, `free.pt`, `a2i.b`, `zzz.3`, `de.comp.os.ms-windows` and `de.alt.sources.amiga`. To see one of them, remove it in the settings, section "Ignored", list "Groups".
+- **A few groups are ignored from the start:** `misc.phone.mobile.android`, `alt.dvdnordic.org`, `free.usenet`, `free.pt`, `a2i.b`, `zzz.3`, `de.comp.os.ms-windows`, `de.alt.sources.amiga`, `aa.alt.dvd` and `ab.alt.bitburger`. To see one of them, remove it in the settings, section "Ignored", list "Groups".
 - A group you are subscribed to always stays in the sidebar.
 
 ## Ignoring

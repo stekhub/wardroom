@@ -350,6 +350,10 @@ Decided by the owner on 2026-11-26:
 
 Progress notes, deviations and findings, newest first.
 
+**Two more groups ignored by default (2026-11-29)**
+
+- Migration V20 creates the rules for `aa.alt.dvd` and `ab.alt.bitburger`, as V17 and V18 did for the first eight. Decided by the owner. As before, a group that is subscribed when the migration runs gets no rule.
+
 **Lower memory limit of the image (2026-11-28)**
 
 - The default of `JAVA_OPTS` is now `-Xmx160m -XX:+UseSerialGC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30`. Decided by the owner, after the container held about 470 MB on a small computer with the limit of 256 MB.
