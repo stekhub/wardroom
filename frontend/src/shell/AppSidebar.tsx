@@ -12,6 +12,7 @@ import {
   SidebarRail,
   SidebarSeparator,
   SidebarTrigger,
+  useSidebar,
 } from '@/components/ui/sidebar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SubscriptionList } from '@/shell/SubscriptionList'
@@ -23,6 +24,7 @@ import { LogoMark } from '@/theme/WardroomLogo'
  */
 export function AppSidebar() {
   const location = useLocation()
+  const { isMobile } = useSidebar()
 
   return (
     <Sidebar collapsible="icon">
@@ -49,12 +51,18 @@ export function AppSidebar() {
               </TooltipTrigger>
               <TooltipContent>Settings</TooltipContent>
             </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <SidebarTrigger />
-              </TooltipTrigger>
-              <TooltipContent>Collapse or expand the sidebar</TooltipContent>
-            </Tooltip>
+            {isMobile ? (
+              // The menu of a narrow screen puts the focus on its first button when it opens. A
+              // tooltip would then show at once, so this button has a name and no tooltip.
+              <SidebarTrigger aria-label="Close the menu" />
+            ) : (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <SidebarTrigger />
+                </TooltipTrigger>
+                <TooltipContent>Collapse or expand the sidebar</TooltipContent>
+              </Tooltip>
+            )}
           </div>
           <SidebarMenu>
             <SidebarMenuItem>

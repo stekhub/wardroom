@@ -1,6 +1,9 @@
 import { Outlet, ScrollRestoration } from 'react-router'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { ShortcutsDialog } from '@/keyboard/ShortcutsDialog'
+import { cn } from '@/lib/utils'
+import { SearchField } from '@/search/SearchField'
+import { useSearchPlace } from '@/search/searchState'
 import { AppSidebar } from '@/shell/AppSidebar'
 import { CredentialsNotice } from '@/shell/CredentialsNotice'
 import { MAIN_CONTENT_ID, useCloseMenuOnPageChange, useFocusOnPageChange } from '@/shell/pageFocus'
@@ -27,12 +30,25 @@ export function AppShell() {
 function MainArea() {
   useFocusOnPageChange()
   useCloseMenuOnPageChange()
+  const searchPlace = useSearchPlace()
 
   return (
     <SidebarInset id={MAIN_CONTENT_ID} tabIndex={-1} className="min-w-0 outline-none">
-      {/* In a narrow window the sidebar is hidden and opens over the page with this button. */}
-      <div className="p-2 md:hidden">
-        <SidebarTrigger aria-label="Open the menu" />
+      {/* The top bar (spec 016): on the pages of a group and on the results page it has the search
+          field, centered like the content. In a narrow window the sidebar is hidden and opens over
+          the page with the button here; a page without the field has only that button. */}
+      <div
+        className={cn(
+          'flex items-center gap-2 px-2 pt-2 md:px-6 md:pt-4',
+          searchPlace === null && 'md:hidden',
+        )}
+      >
+        <SidebarTrigger aria-label="Open the menu" className="md:hidden" />
+        {searchPlace !== null && (
+          <div className="mx-auto w-full max-w-3xl min-w-0">
+            <SearchField place={searchPlace} />
+          </div>
+        )}
       </div>
       <CredentialsNotice />
       <Outlet />

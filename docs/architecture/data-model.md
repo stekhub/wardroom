@@ -129,6 +129,15 @@ One row per `Message-ID`. Unique on `message_id`.
 | `content_unavailable_at` | Set when the server answered `430`; cleared by a successful retry ([spec 007](../specs/007-article-reading/spec.md)) |
 | `posted_from_newsgroup_id` | FK `newsgroup`; set for articles posted with Wardroom, shown as "Sent" until they have a location ([spec 009](../specs/009-article-posting/spec.md)) |
 
+### `article_search`
+
+The full-text index of the search ([spec 016](../specs/016-full-text-search/spec.md)): an FTS5 table of SQLite over `subject`, `from` and `body_text` of `article`, with the tokenizer `unicode61` and `remove_diacritics 2`.
+
+- It is an external-content table: the text is read from `article` and not stored a second time. Its row ID is the article ID.
+- Three triggers on `article` keep it up to date: after an insert, after a delete, and after an update of one of the three columns. So the index follows when content is fetched, when the cache size limit empties it and when a stub is filled in, without code of its own.
+- The table and its shadow tables (`article_search_data`, `article_search_idx`, `article_search_docsize`, `article_search_config`) are left out of the generated database code.
+- A migration that rebuilds `article` must drop the three triggers first, create them again afterwards and rebuild the index with `INSERT INTO article_search (article_search) VALUES ('rebuild')`.
+
 ### `article_location`
 
 Where an article appears. Unique on `(newsgroup_id, article_number)` and on `(newsgroup_id, article_id)`.

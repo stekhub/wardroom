@@ -77,3 +77,4 @@ Findings that are not fixed, with the reason:
 |---|---|---|---|
 | 21 | 2026-11-25 | Keyboard, zoom and reflow, narrow screens, color: by the AI assistant in a browser, in both themes | See the notes of step 21 in the [implementation plan](implementation-plan.md#notes) |
 | 21 | open | Screen reader with NVDA: by the owner | Not done yet |
+| 22 | 2026-11-29 | The top bar, the label of the group in the search field and the search results. Keyboard, narrow screens at 375 and 320 pixels, color: by the AI assistant in a browser, in both themes | See the notes of step 22 in the [implementation plan](implementation-plan.md#notes) |

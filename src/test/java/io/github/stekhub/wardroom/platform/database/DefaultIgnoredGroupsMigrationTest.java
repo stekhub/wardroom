@@ -35,7 +35,8 @@ class DefaultIgnoredGroupsMigrationTest {
         migrateTo("latest");
 
         assertThat(ignoredGroups()).containsExactlyInAnyOrder("misc.phone.mobile.android", "alt.dvdnordic.org",
-                "free.usenet", "free.pt", "a2i.b", "zzz.3", "de.comp.os.ms-windows", "de.alt.sources.amiga");
+                "free.usenet", "free.pt", "a2i.b", "zzz.3", "de.comp.os.ms-windows", "de.alt.sources.amiga",
+                "aa.alt.dvd", "ab.alt.bitburger");
         assertThat(queryStrings("SELECT DISTINCT label = value AND newsgroup_id IS NULL AND created_at > 0"
                 + " FROM ignore_rule")).as("the rules look like the ones the owner creates").containsExactly("1");
     }
@@ -53,7 +54,8 @@ class DefaultIgnoredGroupsMigrationTest {
         migrateTo("latest");
 
         assertThat(ignoredGroups()).containsExactlyInAnyOrder("misc.phone.mobile.android", "alt.dvdnordic.org",
-                "free.pt", "a2i.b", "zzz.3", "de.comp.os.ms-windows", "de.alt.sources.amiga");
+                "free.pt", "a2i.b", "zzz.3", "de.comp.os.ms-windows", "de.alt.sources.amiga",
+                "aa.alt.dvd", "ab.alt.bitburger");
         assertThat(queryStrings("SELECT created_at FROM ignore_rule WHERE value = 'zzz.3'")).containsExactly("5");
     }
 

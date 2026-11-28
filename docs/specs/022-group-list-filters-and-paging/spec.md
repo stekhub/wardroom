@@ -47,7 +47,7 @@ Proposed by the AI assistant as a start and adjusted after the owner checked the
 
 ## Groups ignored by default
 
-Migrations create a rule of the kind `GROUP` for each of these groups: `misc.phone.mobile.android`, `alt.dvdnordic.org`, `free.usenet`, `free.pt`, `a2i.b`, `zzz.3`, `de.comp.os.ms-windows` and `de.alt.sources.amiga`.
+Migrations create a rule of the kind `GROUP` for each of these groups: `misc.phone.mobile.android`, `alt.dvdnordic.org`, `free.usenet`, `free.pt`, `a2i.b`, `zzz.3`, `de.comp.os.ms-windows`, `de.alt.sources.amiga`, `aa.alt.dvd` and `ab.alt.bitburger`.
 
 - The owner chose them from the top of the list ordered by activity of a real server, and no naming rule fits them. Whether they carry files was not checked; they are no binary groups for Wardroom, so the setting "Hide binary groups" does not change them.
 - The rules are created once, on a new installation and on the update of an existing one. A rule the owner removes does not come back.
@@ -138,3 +138,4 @@ Migrations create a rule of the kind `GROUP` for each of these groups: `misc.pho
 - 2026-11-24, before implementation: the checkbox "Show binary groups" on the discover page and the parameter `binaries` were replaced by the setting "Hide binary groups" in the section "Ignored". Ignored groups, more naming rules and the built-in list were added.
 - 2026-11-25, after the owner checked the group list of a real server: a part that starts with `binaries` counts (before, `alt.binariesx` was not a binary group); the parts `binaer`, `binaere`, `binarios`, `binari` and `binaires`, the name starts `alt.multimedia.` and `3b.`, and four names on the built-in list were added. `binaere`, `binari` and `binaires` were proposed by the AI assistant and are not from the checked list.
 - 2026-11-25, decided by the owner: eight groups from the same check are ignored by default, with rules that migrations create.
+- 2026-11-29, decided by the owner: two more groups are ignored by default, `aa.alt.dvd` and `ab.alt.bitburger`.

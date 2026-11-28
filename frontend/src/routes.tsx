@@ -6,6 +6,7 @@ import { GroupPage } from '@/pages/GroupPage'
 import { LeavingPage } from '@/pages/LeavingPage'
 import { NewDiscussionPage } from '@/pages/NewDiscussionPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { SearchPage } from '@/pages/SearchPage'
 import { ThreadPage } from '@/pages/ThreadPage'
 import { ServerGate } from '@/server/ServerGate'
 import { AboutSection } from '@/settings/AboutSection'
@@ -48,6 +49,7 @@ export const routes: RouteObject[] = [
             children: [
               { index: true, element: <Navigate to="/discover" replace /> },
               { path: 'discover', element: <DiscoverPage /> },
+              { path: 'search', element: <SearchPage /> },
               { path: 'groups/:groupId', element: <GroupPage /> },
               { path: 'groups/:groupId/new', element: <NewDiscussionPage /> },
               { path: 'groups/:groupId/threads/:articleId', element: <ThreadPage /> },

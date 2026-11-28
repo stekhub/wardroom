@@ -7,7 +7,7 @@ This guide covers running Wardroom after the installation. For the installation 
 - [Login and security](#login-and-security)
 - [Backups and updates](#backups-and-updates)
 - [Troubleshooting](#troubleshooting)
-- [Finding groups](#finding-groups), [Ignoring](#ignoring), [On a phone and with a screen reader](#on-a-phone-and-with-a-screen-reader)
+- [Finding groups](#finding-groups), [Searching](#searching), [Ignoring](#ignoring), [On a phone and with a screen reader](#on-a-phone-and-with-a-screen-reader)
 - [Advanced: keeping the encryption key outside the data directory](#advanced-keeping-the-encryption-key-outside-the-data-directory)
 - [Building from source](#building-from-source)
 
@@ -45,8 +45,23 @@ The keys can be turned off in the settings, section "Preferences". The setting i
 
 - **Binary groups are hidden.** Groups whose names show that they carry files, such as `alt.binaries.*`, do not appear in the list. To see them, turn "Hide binary groups" off in the settings, section "Ignored", and save.
 - **Ignore a group** with the button with the crossed-out eye in its row. The group no longer appears in the list. A group you are subscribed to cannot be ignored.
-- **A few groups are ignored from the start:** `misc.phone.mobile.android`, `alt.dvdnordic.org`, `free.usenet`, `free.pt`, `a2i.b`, `zzz.3`, `de.comp.os.ms-windows` and `de.alt.sources.amiga`. To see one of them, remove it in the settings, section "Ignored", list "Groups".
+- **A few groups are ignored from the start:** `misc.phone.mobile.android`, `alt.dvdnordic.org`, `free.usenet`, `free.pt`, `a2i.b`, `zzz.3`, `de.comp.os.ms-windows`, `de.alt.sources.amiga`, `aa.alt.dvd` and `ab.alt.bitburger`. To see one of them, remove it in the settings, section "Ignored", list "Groups".
 - A group you are subscribed to always stays in the sidebar.
+
+## Searching
+
+The search field is at the top of every page of a group. Type one or more words and press Enter.
+
+- **In a group, the field searches that group.** It shows the group name as a label.
+- **To search all your subscribed groups,** remove the label with its "×", or press Backspace in the empty field. After a search in one group, the results page also has the link "Search all groups".
+- The label is back when you open another group.
+- **What is searched:** the subject and the author of every article Wardroom has synchronized, and the text of the articles you have opened. Wardroom loads the text of an article only when you open it, so the text of an article you never opened is not found.
+- **All words must be found**, in the subject, the author or the text. Only whole words match: "java" does not find "JavaScript".
+- **A phrase in quotes** finds these words in this order: `"compile time"`.
+- Upper and lower case and accents do not matter: "cafe" finds "Café".
+- There are no other operators. Signs such as `*`, `-` or `AND` are searched as text.
+- The best matches come first; a word in the subject counts more than one in the text. A result opens its discussion at the article that was found.
+- Authors, discussions and subject words you ignore are left out.
 
 ## Ignoring
 
@@ -234,16 +249,16 @@ For more detail, add `WARDROOM_LOG_LEVEL=DEBUG` to `environment` in the Compose 
 
 ### Memory
 
-Wardroom limits the memory Java may use for its data to 256 MB. With what Java and the database need besides, the container uses about 400 to 500 MB.
+Wardroom limits the memory Java may use for its data to 160 MB, and gives the part it does not need back to the system. With what Java and the database need besides, the container uses about 300 MB, and up to about 370 MB during large work.
 
 - **If the log shows `OutOfMemoryError`,** raise the limit. This can happen on a server with very many groups or with very large articles. Add this to `environment` in the Compose file and start the container again:
 
   ```yaml
-  - JAVA_OPTS=-Xmx384m -XX:+UseSerialGC
+  - JAVA_OPTS=-Xmx256m -XX:+UseSerialGC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30
   ```
 
 - **On a machine with much memory** you do not need to change anything. A higher limit does not make Wardroom faster.
-- The value replaces the default, so keep `-XX:+UseSerialGC` unless you know that you want another setting.
+- The value replaces the default, so keep the other three options unless you know that you want another setting.
 
 ## Advanced: keeping the encryption key outside the data directory
 
