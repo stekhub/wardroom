@@ -27,7 +27,7 @@ The order in which the MVP is built, and the status of each step. Each step is o
 | 19 | Dark theme | Spec 013; UI concept | Done |
 | 20 | Next unread, mark as unread and keyboard shortcuts | Spec 014 | Done |
 | 21 | Accessibility and mobile fixes | Spec 015, 022, 023; UI concept | Done |
-| 22 | Full-text search | Spec 016 | Not started |
+| 22 | Full-text search | Spec 016 | In review |
 | 23 | Classic view | Spec 019; spec 008 | Not started |
 | 24 | Choosing the groups of a post | Spec 024; spec 009 | Not started |
 | 25 | Release 1.0 | Spec 025; ADR 0004; CONTRIBUTING | Not started |
@@ -361,6 +361,49 @@ Progress notes, deviations and findings, newest first.
 - Measured and left out, because they save 0 to 1 MB: fewer Tomcat threads, virtual threads, a smaller thread stack, lazy initialization. The development tools, the API documentation and its libraries are in the jar or the build but load no classes in production.
 - Left to the owner of an installation: `-XX:TieredStopAtLevel=1` saved 27 MB in the measurement and makes heavy work slower; `MALLOC_ARENA_MAX=2` was not measured.
 - Not tried: the new limit with a real server and large groups. The expected use of about 300 MB is an estimate.
+
+**Step 22, full-text search (2026-11-27)**
+
+Built:
+
+- The project version is `0.11.0-SNAPSHOT`, the next development version after the release of 0.10.0.
+- Migration V19: the FTS5 table `article_search` over `subject`, `from` and `body_text` of `article`, as an external-content table, with three triggers and the first index. It is left out of the generated database code.
+- `GET /api/search`: `SearchQuery` splits the query into words and phrases and hands every term to the index as a quoted string. `SearchRepository` orders by `bm25` with the weights 3, 2 and 1 and reads the excerpt with `snippet`. `SearchExcerpt` splits it into parts.
+- The top bar with the search field on the pages of a group and on the results page; on a narrow screen it also holds the menu button. The results page `/search?q=...` with cards, loading more and the empty page.
+- Changed by the owner on 2026-11-29: on a page of a group the field searches that group and shows its name as a label; removing the label searches all groups. The pages that are not of a group have no field. `GET /api/search` takes `groupId`. The line on what is searched is removed from the results page. Spec 016 has the decisions 8 to 13.
+- The UI concept, the data model, the user guide (new part "Searching") and spec 016 are updated.
+
+Also fixed, asked for by the owner: when the menu of a narrow screen opened, the tooltip "Collapse or expand the sidebar" showed at once. In the menu the button is now "Close the menu", with a name and without a tooltip.
+
+Decisions of the AI assistant, open to a veto:
+
+1. **`date` of a result is in UTC milliseconds**, as every other date of the API. The example in spec 016 had an ISO 8601 text; the spec says so now.
+2. **Threads that an ignored subject word hides are left out**, in the group the result names. Spec 016 was written before spec 023; the notes of step 21 asked for it.
+3. **A query without a letter or digit** (`* : ( )`) is answered with no results, not with `400`. Terms without a letter or digit are left out of the expression, because the index knows no such words.
+4. **An ignored author hides the author's own articles.** An article by somebody else in a thread that an ignored author started is still found; the thread list hides such a thread.
+5. **The cursor is the number of results before the page**, as plain digits.
+6. **The markers around a found word are two control characters.** A text that has them itself is shown without them.
+7. **The excerpt around a match keeps quoted lines.** The start of the text, shown when only the subject or the author matched, leaves them out as the cards do.
+8. **Enter in an empty field does nothing.** The field takes at most 200 characters. More than 10 words are refused by the backend, and the results page shows its message.
+9. **The results page without a query** asks for one and does not call the backend.
+10. **The results of a query are kept for 5 minutes**, so going back from a thread shows the list as it was left. The read state of a result is the one of the time of the search.
+11. **The top bar is not fixed**: it scrolls away with the page.
+13. **A search of all groups is started from a group**, by removing the label, or with the link on the results page. No page without a group has a field, as the owner decided, so there is no other way.
+14. **The page for a new discussion has the field too**, as it is a page of a group.
+15. **A group in the address of the results page that is not subscribed** gives the message of the backend, "This is not a subscribed group.", and the field then searches all groups.
+12. **The subject is not marked in bold** where it matched; only the excerpt has marked words.
+
+Findings:
+
+- A migration that rebuilds the table `article` has to drop and recreate the three triggers and rebuild the index. The data model says how.
+- A query for a very common word orders every match before it returns the first page. Not measured with a large database.
+
+Verified:
+
+- `mvnw verify` passes with 770 backend tests and 339 frontend tests.
+- Tried by hand with the built jar on a scratch instance, in both themes and at 375 and 320 pixels wide: the migration from schema 16, a search for a word, for a phrase and without accents, the excerpt with the marked words, a result that opens its thread, no sideways scrolling, and the menu of a narrow screen without the tooltip.
+- Tried by hand on 2026-11-29, before the last fix of the layout: the label of the group in the field, a search in a group with its results page and the link "Search all groups", and the pages without the field, wide and at 320 pixels in the dark theme. At 320 pixels the field made the page scroll sideways; the fix was tried in the browser, but the rebuilt jar was not opened again.
+- Not tried: a database with many articles, a screen reader, and a real phone.
 
 **Release 0.10.0 (2026-11-27)**
 

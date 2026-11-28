@@ -71,6 +71,15 @@ public final class IgnoreFilters {
      *         stub, never has one
      */
     public static Condition subjectIgnored(Field<String> subjectWords, long groupId) {
+        return subjectIgnored(subjectWords, DSL.val((int) groupId));
+    }
+
+    /**
+     * As {@link #subjectIgnored(Field, long)}, for a query over several groups (the search, spec 016).
+     *
+     * @param groupId the group of the row
+     */
+    public static Condition subjectIgnored(Field<String> subjectWords, Field<Integer> groupId) {
         return DSL.exists(DSL.selectOne()
                 .from(IGNORE_RULE)
                 .where(subjectRuleMatches(subjectWords, groupId)));
@@ -81,8 +90,12 @@ public final class IgnoreFilters {
      * The value of a rule has only letters, digits and single spaces, so it needs no escaping in the pattern.
      */
     public static Condition subjectRuleMatches(Field<String> subjectWords, long groupId) {
+        return subjectRuleMatches(subjectWords, DSL.val((int) groupId));
+    }
+
+    private static Condition subjectRuleMatches(Field<String> subjectWords, Field<Integer> groupId) {
         return IGNORE_RULE.KIND.eq(SUBJECT)
-                .and(IGNORE_RULE.NEWSGROUP_ID.isNull().or(IGNORE_RULE.NEWSGROUP_ID.eq((int) groupId)))
+                .and(IGNORE_RULE.NEWSGROUP_ID.isNull().or(IGNORE_RULE.NEWSGROUP_ID.eq(groupId)))
                 .and(subjectWords.like(DSL.concat(DSL.inline("% "), IGNORE_RULE.VALUE, DSL.inline(" %"))));
     }
 

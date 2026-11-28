@@ -581,6 +581,86 @@
         "required" : [ "connectionTest", "server" ],
         "type" : "object"
       },
+      "SearchExcerptPart" : {
+        "description" : "A piece of the excerpt of a search result; untrusted text",
+        "properties" : {
+          "match" : {
+            "description" : "Whether the piece is a word that was searched for",
+            "type" : "boolean"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "match", "text" ],
+        "type" : "object"
+      },
+      "SearchResult" : {
+        "description" : "An article that the search found. All text in it is untrusted",
+        "properties" : {
+          "articleId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "author" : {
+            "type" : [ "string", "null" ]
+          },
+          "authorKey" : {
+            "description" : "The key the author icon is derived from",
+            "type" : [ "string", "null" ]
+          },
+          "date" : {
+            "description" : "UTC milliseconds; null when the date cannot be read",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "excerpt" : {
+            "description" : "The text around the words found, or the start of the text when only the subject or the author matched; null when the article has no cached text",
+            "items" : {
+              "$ref" : "#/components/schemas/SearchExcerptPart"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "groupId" : {
+            "description" : "The group that was searched; in a search of all groups, the first subscribed group by name where the article is located",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "groupName" : {
+            "type" : "string"
+          },
+          "subject" : {
+            "type" : [ "string", "null" ]
+          },
+          "threadArticleId" : {
+            "description" : "The ID the thread page is opened with, as the rootId of a thread card",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unread" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "articleId", "groupId", "groupName", "threadArticleId", "unread" ],
+        "type" : "object"
+      },
+      "SearchResultPage" : {
+        "description" : "One page of search results, the best match first",
+        "properties" : {
+          "nextCursor" : {
+            "description" : "To be sent as cursor for the next page; null on the last page",
+            "type" : [ "string", "null" ]
+          },
+          "results" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SearchResult"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "results" ],
+        "type" : "object"
+      },
       "SecondFactorRequest" : {
         "properties" : {
           "code" : {
@@ -2389,6 +2469,70 @@
         },
         "summary" : "Removes an ignore rule",
         "tags" : [ "Ignoring" ]
+      }
+    },
+    "/api/search" : {
+      "get" : {
+        "operationId" : "searchArticles",
+        "parameters" : [ {
+          "description" : "Words, and phrases in quotes; all must match. At most 200 characters and 10 words or phrases",
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Searches only this subscribed group; all subscribed groups without it",
+          "in" : "query",
+          "name" : "groupId",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The nextCursor of the page before",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "How many results; 50 by default, 100 at most",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SearchResultPage"
+                }
+              }
+            },
+            "description" : "A page of results"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The query is empty or too long, the group is not subscribed, or a parameter is invalid"
+          }
+        },
+        "summary" : "Searches the cached articles of the subscribed groups, or of one of them, by words in the subject, the author and the text",
+        "tags" : [ "Search" ]
       }
     },
     "/api/servers" : {

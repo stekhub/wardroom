@@ -6,7 +6,8 @@ The layout and interaction rules shared by all feature specifications. Each spec
 
 ```text
 ┌──────────────────────┬───────────────────────────────────────────────┐
-│ Wardroom          ⚙  │  comp.lang.java.programmer          ★  ⟳  ✓✓  │
+│ Wardroom          ⚙  │  [🔍 [comp.lang.java.programmer ×] Search…  ] │
+│ [🔍 Discover groups] │  comp.lang.java.programmer          ★  ⟳  ✓✓  │
 │ [🔍 Discover groups] │  [Newest] [Latest activity] [Most discussed]  │
 │──────────────────────│ ┌───────────────────────────────────────────┐ │
 │ comp.lang.java…   12 │ │ Subject of the thread                     │ │
@@ -25,6 +26,13 @@ The layout and interaction rules shared by all feature specifications. Each spec
 - The subscribed groups, alphabetically. Each entry shows the group icon, the group name (shortened with an ellipsis if too long, full name as tooltip) and its unread count.
 - Status icons on an entry: synchronization running, last synchronization failed, removed from the server.
 
+**Top bar** (above the main area, [spec 016](../specs/016-full-text-search/spec.md))
+
+- On the pages of a group and on the search results it holds the search field, at most 768 pixels wide and centered like the content. Enter opens the search results.
+- On a page of a group the field searches that group and shows its name as a label. The "×" on the label, or Backspace in the empty field, removes it; the field then searches all groups. The label is back in the next group.
+- The other pages, such as "Discover groups" and the settings, have no search field, and on a wide screen no top bar.
+- On a narrow screen it also holds the button that opens the menu.
+
 **Main area** shows one of the views below.
 
 ## Views
@@ -34,6 +42,7 @@ The layout and interaction rules shared by all feature specifications. Each spec
 | Group | `/groups/{id}`, `/groups/{id}?until=2015-01-01` | Header with large group icon, group name, subscribe toggle, refresh, mark all as read, jump to date; sort tabs (newest, latest activity (default), most discussed); thread cards ([spec 008](../specs/008-discussion-view/spec.md)) |
 | Thread | `/groups/{id}/threads/{articleId}` | The thread with nested replies, replacing the thread list. Back returns to the list at the same scroll position |
 | Discover | `/discover` | Search box, order (by name or by activity) and paged group list; each row shows group icon, name, description, activity, badges, "Ignore group" and the subscribe toggle. Binary groups and ignored groups are left out. Below the list, a paging row: "First", "Previous", a field for the page number, "Next", "Last" ([spec 022](../specs/022-group-list-filters-and-paging/spec.md)) |
+| Search results | `/search?q=...`, with `&group=...` for one group | Where was searched, with the link "Search all groups" after a search in one group, and the articles found as cards, the best match first: subject, author, group, date and an excerpt with the words found in bold. A card opens the thread at that article ([spec 016](../specs/016-full-text-search/spec.md)) |
 | Settings | `/settings/{section}` | Section navigation and one section at a time; see [Settings page](#settings-page) |
 
 - Every view has its own URL, so the browser's back button and bookmarks work.
@@ -124,7 +133,7 @@ Usenet has no profile pictures. Every author gets a round icon instead: the Luci
 
 [spec 015](../specs/015-accessibility-and-mobile-fixes/spec.md); the checks are in the [accessibility checklist](../accessibility-checklist.md).
 
-- **Below 768 pixels** the mobile layout applies. The sidebar is a menu that opens over the page with a button at the top, and closes after a group or another page was chosen.
+- **Below 768 pixels** the mobile layout applies. The sidebar is a menu that opens over the page with a button in the top bar, and closes after a group or another page was chosen, or with the button "Close the menu" at its top.
 - **Buttons with icon and label** in the group header, the thread page header and the paging row of the group list show only their icon there, with a tooltip. The label stays for screen readers.
 - **"Skip to content"** is the first element of every page. It is shown while it has the focus.
 - **After a change of page** the focus is on the main heading of the new page; after a change of the settings section, on the heading of the section.

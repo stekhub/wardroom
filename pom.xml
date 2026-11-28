@@ -12,7 +12,7 @@
 
     <groupId>io.github.stekhub</groupId>
     <artifactId>wardroom</artifactId>
-    <version>0.10.0</version>
+    <version>0.11.0-SNAPSHOT</version>
     <name>Wardroom</name>
     <description>Self-hosted NNTP client for reading and participating in newsgroups</description>
     <url>https://github.com/stekhub/wardroom</url>
@@ -271,7 +271,8 @@
                     <generator>
                         <database>
                             <name>org.jooq.meta.sqlite.SQLiteDatabase</name>
-                            <excludes>flyway_schema_history|sqlite_.*</excludes>
+                            <!-- article_search is the full-text index and its shadow tables (spec 016). -->
+                            <excludes>flyway_schema_history|sqlite_.*|article_search.*</excludes>
                         </database>
                         <target>
                             <packageName>io.github.stekhub.wardroom.jooq</packageName>
