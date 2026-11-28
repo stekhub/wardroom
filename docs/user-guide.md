@@ -234,16 +234,16 @@ For more detail, add `WARDROOM_LOG_LEVEL=DEBUG` to `environment` in the Compose 
 
 ### Memory
 
-Wardroom limits the memory Java may use for its data to 256 MB. With what Java and the database need besides, the container uses about 400 to 500 MB.
+Wardroom limits the memory Java may use for its data to 160 MB, and gives the part it does not need back to the system. With what Java and the database need besides, the container uses about 300 MB, and up to about 370 MB during large work.
 
 - **If the log shows `OutOfMemoryError`,** raise the limit. This can happen on a server with very many groups or with very large articles. Add this to `environment` in the Compose file and start the container again:
 
   ```yaml
-  - JAVA_OPTS=-Xmx384m -XX:+UseSerialGC
+  - JAVA_OPTS=-Xmx256m -XX:+UseSerialGC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30
   ```
 
 - **On a machine with much memory** you do not need to change anything. A higher limit does not make Wardroom faster.
-- The value replaces the default, so keep `-XX:+UseSerialGC` unless you know that you want another setting.
+- The value replaces the default, so keep the other three options unless you know that you want another setting.
 
 ## Advanced: keeping the encryption key outside the data directory
 

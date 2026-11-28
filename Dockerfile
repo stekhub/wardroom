@@ -32,12 +32,13 @@ COPY --from=build /build/wardroom.jar /app/wardroom.jar
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/wardroom-entrypoint
 
 # JAVA_OPTS: without a limit, Java lets its memory grow to a quarter of the memory of the machine and rarely
-# gives it back. Wardroom works in small parts, so 256 MB are enough; the serial collector needs the least
-# memory itself. The Compose file can set another value.
+# gives it back. Wardroom works in small parts, so 160 MB are enough; the serial collector needs the least
+# memory itself. With the two ratios Java gives heap back to the system after a large piece of work, instead of
+# keeping up to 70 percent of it free. The Compose file can set another value.
 ENV PUID=1000 \
     PGID=1000 \
     TZ=Etc/UTC \
-    JAVA_OPTS="-Xmx256m -XX:+UseSerialGC"
+    JAVA_OPTS="-Xmx160m -XX:+UseSerialGC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30"
 
 EXPOSE 8119
 VOLUME /config

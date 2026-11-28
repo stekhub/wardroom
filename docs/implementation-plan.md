@@ -350,6 +350,14 @@ Decided by the owner on 2026-11-26:
 
 Progress notes, deviations and findings, newest first.
 
+**Lower memory limit of the image (2026-11-28)**
+
+- The default of `JAVA_OPTS` is now `-Xmx160m -XX:+UseSerialGC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30`. Decided by the owner, after the container held about 470 MB on a small computer with the limit of 256 MB.
+- Measured with Java's memory tracking on a scratch instance with a small database: the heap was allowed 256 MB, but the data Wardroom keeps is 36 MB. Class data takes about 119 MB and compiled code about 45 MB, whatever the limit is.
+- Measured and left out, because they save 0 to 1 MB: fewer Tomcat threads, virtual threads, a smaller thread stack, lazy initialization. The development tools, the API documentation and its libraries are in the jar or the build but load no classes in production.
+- Left to the owner of an installation: `-XX:TieredStopAtLevel=1` saved 27 MB in the measurement and makes heavy work slower; `MALLOC_ARENA_MAX=2` was not measured.
+- Not tried: the new limit with a real server and large groups. The expected use of about 300 MB is an estimate.
+
 **Release 0.10.0 (2026-11-27)**
 
 - The owner asked for the release of 0.10.0 on 2026-11-27, after step 21. It has the steps 18 to 21: security improvements, the dark theme, next unread and keyboard shortcuts, accessibility and mobile fixes, the group list filters and ignored subject words, and the memory limit of the image.
