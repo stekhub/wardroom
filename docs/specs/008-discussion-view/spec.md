@@ -37,8 +37,9 @@ The thread list of a group with its cards, sorting and paging; the date view; th
 - **Newest:** by the date of the card article, newest first.
 - **Latest activity** (default): by latest activity, newest first.
 - **Most discussed:** by message count, highest first; ties by latest activity.
+- **Oldest** and **Least discussed:** "Newest" and "Most discussed" the other way round. They have no tab; the column headers of the classic view lead to them ([spec 019](../019-classic-view/spec.md)).
 - Articles without a date count as oldest. Dates in the future are used as they are.
-- The selected tab is part of the URL (`?sort=newest|activity|discussed`).
+- The selected tab is part of the URL (`?sort=newest|oldest|activity|discussed|least-discussed`).
 
 **Paging**
 
@@ -90,7 +91,7 @@ All endpoints require a session ([spec 001](../001-user-authentication/spec.md))
 
 | Method and path | Request | Responses |
 |---|---|---|
-| `GET /api/groups/{id}/threads` | `sort` (`newest`, `activity`, `discussed`; default `activity`), `until` (ISO 8601 instant, date view), `rangeId` (required with `until`; from the jump result), `cursor`, `limit` (default 50, max 100) | `200` page of thread cards; `400` invalid parameter; `404` unknown or unsubscribed group |
+| `GET /api/groups/{id}/threads` | `sort` (`newest`, `oldest`, `activity`, `discussed`, `least-discussed`; default `activity`), `until` (ISO 8601 instant, date view), `rangeId` (required with `until`; from the jump result), `cursor`, `limit` (default 50, max 100) | `200` page of thread cards; `400` invalid parameter; `404` unknown or unsubscribed group |
 | `GET /api/groups/{id}/threads/{articleId}` | | `200` thread; `404` unknown article or not part of a thread in the group |
 | `POST /api/groups/{id}/threads/{articleId}/mark-read` | | `204`; `404` as above; `409` group not subscribed |
 
@@ -198,3 +199,7 @@ Frontend component tests:
 3. Thread list, thread and mark thread as read endpoints.
 4. Frontend: group view with sort tabs, cards with mark thread as read, infinite scrolling, load older, date view bar and new discussions button.
 5. Frontend: thread page with nesting, collapsing, stubs and crossposts.
+
+## Changes
+
+**2026-11-29, decided by the owner** with the classic view ([spec 019](../019-classic-view/spec.md)): a column header sorts in both directions. For this the thread list has the orders `oldest` and `least-discussed`. Their names, and that "next unread" follows them as it follows the other orders, are additions of the AI assistant and open to a veto.

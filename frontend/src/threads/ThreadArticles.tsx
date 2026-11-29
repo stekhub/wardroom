@@ -120,6 +120,11 @@ interface ThreadArticlesProps {
   onArticleUnread: (article: ThreadArticle) => void
   /** Called when the backend no longer has an article of the page: the thread is asked for again. */
   onArticleGone: () => void
+  /**
+   * The article pane of the classic view (spec 019): `thread` has one article, which cannot be
+   * collapsed, and of the keys only `R` is handled here; the tree handles the others.
+   */
+  single?: boolean
 }
 
 /**
@@ -146,6 +151,7 @@ export function ThreadArticles({
   onMarkThreadRead,
   onArticleUnread,
   onArticleGone,
+  single = false,
 }: ThreadArticlesProps) {
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<number>>(() => new Set())
   const [shownIgnoredIds, setShownIgnoredIds] = useState<ReadonlySet<number>>(() => new Set())
@@ -316,39 +322,44 @@ export function ThreadArticles({
     }
   }
 
-  useShortcuts({
-    n: nextUnread,
-    ' ': () => {
-      const root = document.documentElement
-      if (window.innerHeight + window.scrollY >= root.scrollHeight - 2) {
-        nextUnread()
-      } else {
-        window.scrollBy({
-          top: window.innerHeight - SPACE_OVERLAP_PIXELS,
-          behavior: scrollBehavior(),
-        })
-      }
-    },
-    j: () => {
-      step(1)
-    },
-    k: () => {
-      step(-1)
-    },
-    r: () => {
-      const current = visibleArticles[currentIndex()]
-      if (current !== undefined && !collapsedIds.has(current.id)) {
-        setReplyRequestId(current.id)
-      }
-    },
-    c: () => {
-      void onMarkThreadRead().then((done) => {
-        if (done) {
-          void onNoUnreadLeft()
-        }
-      })
-    },
-  })
+  const replyKey = () => {
+    const current = visibleArticles[currentIndex()]
+    if (current !== undefined && !collapsedIds.has(current.id)) {
+      setReplyRequestId(current.id)
+    }
+  }
+  useShortcuts(
+    single
+      ? { r: replyKey }
+      : {
+          n: nextUnread,
+          ' ': () => {
+            const root = document.documentElement
+            if (window.innerHeight + window.scrollY >= root.scrollHeight - 2) {
+              nextUnread()
+            } else {
+              window.scrollBy({
+                top: window.innerHeight - SPACE_OVERLAP_PIXELS,
+                behavior: scrollBehavior(),
+              })
+            }
+          },
+          j: () => {
+            step(1)
+          },
+          k: () => {
+            step(-1)
+          },
+          r: replyKey,
+          c: () => {
+            void onMarkThreadRead().then((done) => {
+              if (done) {
+                void onNoUnreadLeft()
+              }
+            })
+          },
+        },
+  )
 
   // The address `?article=` scrolls to that article once, when the page opens.
   const scrolledToOpenedAt = useRef(false)
@@ -405,6 +416,7 @@ export function ThreadArticles({
           <ArticleRow
             row={row}
             collapsed={collapsedIds.has(row.article.id)}
+            canCollapse={!single}
             onToggle={() => {
               toggle(row.article.id)
             }}
@@ -438,6 +450,8 @@ export function ThreadArticles({
 interface ArticleRowProps {
   row: Row
   collapsed: boolean
+  /** Whether the article has the button that collapses it; alone in the classic view it has none. */
+  canCollapse: boolean
   onToggle: () => void
   onDisplayed: () => void
   /** Whether the owner asked to see this article although its author is ignored. */
@@ -462,6 +476,7 @@ interface ArticleRowProps {
 function ArticleRow({
   row,
   collapsed,
+  canCollapse,
   onToggle,
   onDisplayed,
   ignoredShown,
@@ -482,7 +497,7 @@ function ArticleRow({
     return (
       <article className="min-w-0 flex-1 py-2" aria-label={`Article by ignored author ${author}`}>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-          <span className="sr-only">{levelOf(article)}</span>
+          {canCollapse && <span className="sr-only">{levelOf(article)}</span>}
           <EyeOff aria-hidden="true" className="size-4 shrink-0" />
           <span className="max-w-full truncate">Ignored author · {author}</span>
           <Button type="button" variant="ghost" size="xs" onClick={onShowIgnored}>
@@ -497,18 +512,22 @@ function ArticleRow({
   return (
     <article className="min-w-0 flex-1 py-3" aria-label={`Article by ${author}`}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        <span className="sr-only">{levelOf(article)}</span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          aria-expanded={!collapsed}
-          aria-label={collapsed ? 'Expand' : 'Collapse'}
-          className="text-muted-foreground"
-          onClick={onToggle}
-        >
-          {collapsed ? <ChevronRight /> : <ChevronDown />}
-        </Button>
+        {canCollapse && (
+          <>
+            <span className="sr-only">{levelOf(article)}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-expanded={!collapsed}
+              aria-label={collapsed ? 'Expand' : 'Collapse'}
+              className="text-muted-foreground"
+              onClick={onToggle}
+            >
+              {collapsed ? <ChevronRight /> : <ChevronDown />}
+            </Button>
+          </>
+        )}
         {!collapsed && <AuthorIcon authorKey={article.authorKey ?? null} />}
         <span
           className={
@@ -581,6 +600,7 @@ function ArticleRow({
           author={author}
           onDisplayed={onDisplayed}
           marksRead={!article.ignoredAuthor && !markedUnread}
+          canCollapse={canCollapse}
           replies={replies}
           replyingToId={replyingToId}
           onReplying={onReplying}
@@ -597,6 +617,8 @@ interface ArticleBodyProps {
   author: string
   onDisplayed: () => void
   marksRead: boolean
+  /** Whether the text is indented below the button that collapses the article. */
+  canCollapse: boolean
   replies: ReplyContext
   replyingToId: number | null
   onReplying: (articleId: number | null) => void
@@ -614,6 +636,7 @@ function ArticleBody({
   author,
   onDisplayed,
   marksRead,
+  canCollapse,
   replies,
   replyingToId,
   onReplying,
@@ -669,7 +692,12 @@ function ArticleBody({
   }, [replyRequested, canReply, onReplyRequestHandled])
 
   return (
-    <div className="mt-2 animate-in pl-8 duration-150 fade-in motion-reduce:animate-none">
+    <div
+      className={cn(
+        'mt-2 animate-in duration-150 fade-in motion-reduce:animate-none',
+        canCollapse && 'pl-8',
+      )}
+    >
       <div ref={textBox}>
         <ArticleContent articleId={article.id} onRead={onDisplayed} marksRead={marksRead} />
       </div>

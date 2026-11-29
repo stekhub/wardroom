@@ -170,12 +170,12 @@ class ThreadListRepository {
         Field<Integer> unreadCount = articlesOfGroup.field("unread_count", Integer.class);
 
         Field<Long> firstKey = switch (order) {
-            case NEWEST, UNTIL_DATE -> DSL.coalesce(cardDate, NO_DATE);
+            case NEWEST, OLDEST, UNTIL_DATE -> DSL.coalesce(cardDate, NO_DATE);
             case ACTIVITY -> DSL.coalesce(latestActivity, NO_DATE);
-            case DISCUSSED -> messageCount.cast(Long.class);
+            case DISCUSSED, LEAST_DISCUSSED -> messageCount.cast(Long.class);
         };
         // An order with one key repeats the thread root: a constant is not allowed in ORDER BY.
-        Field<Long> secondKey = order == ThreadOrder.DISCUSSED
+        Field<Long> secondKey = order.byMessageCount()
                 ? DSL.coalesce(latestActivity, NO_DATE)
                 : threadRoot.cast(Long.class);
 
@@ -197,8 +197,9 @@ class ThreadListRepository {
         }
         if (cursor != null) {
             // The keys and the thread root together are unique, so no thread is skipped or shown twice.
-            shown = shown.and(DSL.row(firstKey, secondKey, threadRoot)
-                    .lt(cursor.firstKey(), cursor.secondKey(), (int) cursor.threadRootId()));
+            var keysOfCard = DSL.row(firstKey, secondKey, threadRoot);
+            var keysOfCursor = DSL.row(cursor.firstKey(), cursor.secondKey(), (int) cursor.threadRootId());
+            shown = shown.and(order.ascending() ? keysOfCard.gt(keysOfCursor) : keysOfCard.lt(keysOfCursor));
         }
 
         Article cardArticle = ARTICLE.as("card_article");
@@ -209,7 +210,10 @@ class ThreadListRepository {
                 .from(articlesOfGroup)
                 .join(cardArticle).on(cardArticle.ID.eq(cardArticleId))
                 .where(shown)
-                .orderBy(firstKey.desc(), secondKey.desc(), threadRoot.desc())
+                // An ascending order is the descending one read from its end, key by key.
+                .orderBy(order.ascending()
+                        ? List.of(firstKey.asc(), secondKey.asc(), threadRoot.asc())
+                        : List.of(firstKey.desc(), secondKey.desc(), threadRoot.desc()))
                 .limit(limit)
                 .fetch(row -> new ThreadCard(row.value1(), row.value2(), row.value3(), row.value4(), row.value5(),
                         row.value6(), row.value7(), row.value8(), row.value9(), row.value10(), row.value11(),

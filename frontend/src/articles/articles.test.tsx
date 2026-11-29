@@ -8,6 +8,7 @@ import type { components } from '@/api/schema'
 import { ArticleContent } from '@/articles/ArticleContent'
 import { ArticleText } from '@/articles/ArticleText'
 import { authorColors } from '@/articles/authorColors'
+import { FIXED_WIDTH_STORAGE_KEY, reloadFixedWidth } from '@/articles/fixedWidth'
 import { AuthorIcon } from '@/articles/AuthorIcon'
 import { backendLoggedIn, problem } from '@/test/backend'
 import { server } from '@/test/server'
@@ -70,6 +71,8 @@ function openAt(path: string) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  window.localStorage.removeItem(FIXED_WIDTH_STORAGE_KEY)
+  reloadFixedWidth()
 })
 
 // Article text (spec 007, "Display")
@@ -186,6 +189,24 @@ test('the fixed width toggle switches the text to a monospace font and back', as
 
   await userEvent.click(toggle)
   expect(text).not.toHaveClass('font-mono')
+})
+
+test('the fixed width choice is kept in the browser and applies to the next article', async () => {
+  backendWithContent()
+  const first = renderContent()
+  await userEvent.click(await screen.findByRole('button', { name: 'Fixed width' }))
+  expect(window.localStorage.getItem(FIXED_WIDTH_STORAGE_KEY)).toBe('true')
+  first.unmount()
+
+  // As after a reload of the page.
+  reloadFixedWidth()
+  const { container } = renderContent()
+
+  expect(await screen.findByRole('button', { name: 'Fixed width' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  expect(container.querySelector('[data-fixed-width]')).toHaveClass('font-mono')
 })
 
 test('the content is fetched only when the article scrolls into view', async () => {

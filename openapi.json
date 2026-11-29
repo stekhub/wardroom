@@ -2123,7 +2123,7 @@
             "type" : "integer"
           }
         }, {
-          "description" : "newest, activity (the default) or discussed; not together with until",
+          "description" : "newest, oldest, activity (the default), discussed or least-discussed; not together with until",
           "in" : "query",
           "name" : "sort",
           "required" : false,
@@ -2213,7 +2213,7 @@
             "type" : "integer"
           }
         }, {
-          "description" : "As for the thread list: newest, activity (the default) or discussed; not together with until",
+          "description" : "As for the thread list: newest, oldest, activity (the default), discussed or least-discussed; not together with until",
           "in" : "query",
           "name" : "sort",
           "required" : false,

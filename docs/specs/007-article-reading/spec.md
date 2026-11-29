@@ -47,7 +47,7 @@ Fetching and caching article content, extracting and decoding the plain-text bod
   - A closing bracket `)` `]` `}` at its end does not belong to it, unless the address has the matching opening bracket.
   - An address written as `<https://…>` that is broken over up to 5 lines is one link.
   - An address without angle brackets ends at the line end.
-- A per-article "fixed width" toggle switches to a monospace font for ASCII art and tables; it is not remembered.
+- A "fixed width" toggle below each article switches the text of all articles to a monospace font, for ASCII art and tables. The choice is stored in `localStorage` under `wardroom.article.fixedWidth`.
 - A per-article "show all headers" toggle shows the stored raw header block.
 
 **Leaving page**
@@ -152,3 +152,7 @@ Frontend component tests:
 5. Content Security Policy header.
 6. Frontend: lazy content loading on the thread page, read marking, article text rendering, toggles, author icons, card excerpt.
 7. Frontend: the leaving page.
+
+## Changes
+
+**2026-11-29, decided by the owner** with the classic view ([spec 019](../019-classic-view/spec.md)): "Fixed width" is remembered in the browser and applies to all articles. Before, it was a choice for one article and was lost with the next one.

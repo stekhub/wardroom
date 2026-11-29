@@ -38,6 +38,9 @@ Element.prototype.hasPointerCapture = () => false
 window.scrollTo = () => undefined
 window.scrollBy = () => undefined
 Element.prototype.scrollIntoView = () => undefined
+// The article pane of the classic view (spec 019) scrolls on its own.
+Element.prototype.scrollTo = () => undefined
+Element.prototype.scrollBy = () => undefined
 
 // A request no test has mocked is a mistake in the test, so it fails instead of reaching the network.
 beforeAll(() => {
