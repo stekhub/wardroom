@@ -53,7 +53,13 @@ export function nextGroupWithUnread(
  * "Next unread" across threads and groups (spec 014). The thread page finds the next unread
  * article within its thread itself and calls this only when there is none.
  */
-export function useNextUnread() {
+export function useNextUnread(
+  /**
+   * Shows a thread of the group the owner is in, in place of opening its page; the classic view
+   * opens it in its tree (spec 019).
+   */
+  showThread?: (groupId: number, threadArticleId: number) => Promise<void>,
+) {
   const navigate = useNavigate()
   const subscriptions = useSubscriptions().data
   // A key that is held or pressed quickly does not start a second search.
@@ -68,6 +74,10 @@ export function useNextUnread() {
       replace: boolean,
       fromList: boolean,
     ) => {
+      if (showThread !== undefined) {
+        await showThread(groupId, threadArticleId)
+        return
+      }
       let firstUnreadId: number | undefined
       try {
         const thread = await fetchThread(groupId, threadArticleId)
@@ -83,7 +93,7 @@ export function useNextUnread() {
         { state: { fromList, listQuery } satisfies ThreadPageState, replace },
       )
     },
-    [navigate],
+    [navigate, showThread],
   )
 
   /**

@@ -25,6 +25,7 @@ The layout and interaction rules shared by all feature specifications. Each spec
 - A "Discover groups" button at the top.
 - The subscribed groups, alphabetically. Each entry shows the group icon, the group name (shortened with an ellipsis if too long, full name as tooltip) and its unread count.
 - Status icons on an entry: synchronization running, last synchronization failed, removed from the server.
+- With more groups than fit, the list scrolls. A thin scrollbar is shown while the pointer or the keyboard focus is in the sidebar.
 
 **Top bar** (above the main area, [spec 016](../specs/016-full-text-search/spec.md))
 
@@ -39,8 +40,8 @@ The layout and interaction rules shared by all feature specifications. Each spec
 
 | View | Path | Content |
 |---|---|---|
-| Group | `/groups/{id}`, `/groups/{id}?until=2015-01-01` | Header with large group icon, group name, subscribe toggle, refresh, mark all as read, jump to date; sort tabs (newest, latest activity (default), most discussed); thread cards ([spec 008](../specs/008-discussion-view/spec.md)) |
-| Thread | `/groups/{id}/threads/{articleId}` | The thread with nested replies, replacing the thread list. Back returns to the list at the same scroll position |
+| Group | `/groups/{id}`, `/groups/{id}?until=2015-01-01` | Header with large group icon, group name, subscribe toggle, refresh, mark all as read, jump to date; sort tabs (newest, latest activity (default), most discussed); thread cards ([spec 008](../specs/008-discussion-view/spec.md)). In the classic view: the list of the threads as a tree under a compact header of the group (small icon, name, buttons as icons, the sort order as a menu), and the selected article, left-aligned. List and article scroll on their own and use the full height; the line between them can be dragged. With the article beside the list, there are three columns, and each row has the author icon and two lines: the subject, and below it author, date and replies. A closed thread with replies shows its number of unread articles. With the article below the list, the list is a table with the columns Subject, Author (with the author icon), Date, Unread and Replies; a click on the header "Date" or "Replies" sorts by it, a second click turns the order, a third removes it. Narrower than 1100 pixels, the article is below the list and the rows have two lines ([spec 019](../specs/019-classic-view/spec.md)) |
+| Thread | `/groups/{id}/threads/{articleId}` | The thread with nested replies, replacing the thread list. Back returns to the list at the same scroll position. In the classic view the address shows the group with the thread open in the tree and the article selected |
 | Discover | `/discover` | Search box, order (by name or by activity) and paged group list; each row shows group icon, name, description, activity, badges, "Ignore group" and the subscribe toggle. Binary groups and ignored groups are left out. Below the list, a paging row: "First", "Previous", a field for the page number, "Next", "Last" ([spec 022](../specs/022-group-list-filters-and-paging/spec.md)) |
 | Search results | `/search?q=...`, with `&group=...` for one group | Where was searched, with the link "Search all groups" after a search in one group, and the articles found as cards, the best match first: subject, author, group, date and an excerpt with the words found in bold. A card opens the thread at that article ([spec 016](../specs/016-full-text-search/spec.md)) |
 | Settings | `/settings/{section}` | Section navigation and one section at a time; see [Settings page](#settings-page) |
@@ -87,7 +88,7 @@ Opened with the settings button in the sidebar header. A section navigation on t
 | Synchronization | `refresh-cw` | Intervals, depth, cache size limit with its switch, and current use ([spec 005](../specs/005-article-synchronization/spec.md)) |
 | Posting identity | `id-card` | Display name, email address, signature ([spec 009](../specs/009-article-posting/spec.md)) |
 | Ignored | `eye-off` | "Hide binary groups", on by default, with a save button ([spec 022](../specs/022-group-list-filters-and-paging/spec.md)); ignored authors and threads ([spec 010](../specs/010-ignoring/spec.md)), ignored groups (spec 022) and ignored words in subjects with a form to add one ([spec 023](../specs/023-ignored-subject-words/spec.md)) |
-| Preferences | `sliders-horizontal` | Theme: Light, Dark or System ([spec 013](../specs/013-dark-theme/spec.md)); "Keyboard shortcuts", on by default, with the list of keys ([spec 014](../specs/014-next-unread-and-mark-as-unread/spec.md)). Stored in this browser; takes effect at once, without a save button |
+| Preferences | `sliders-horizontal` | Theme: Light, Dark or System ([spec 013](../specs/013-dark-theme/spec.md)); View of a group: Cards or Classic, each with a line that says what it does and, for Classic, that it is only for wide screens; under Classic and set in, Reading pane of the classic view: On the right or At the bottom ([spec 019](../specs/019-classic-view/spec.md)); "Keyboard shortcuts", on by default, with the list of keys ([spec 014](../specs/014-next-unread-and-mark-as-unread/spec.md)). Stored in this browser; takes effect at once, without a save button |
 | Account | `key-round` | Password change ([spec 001](../specs/001-user-authentication/spec.md)); below it, two-factor authentication ([spec 012](../specs/012-two-factor-authentication/spec.md)) |
 | About | `info` | Logo and version ("Development build" without version information, from `GET /api/about`); the license with links to `LICENSE` and the additional terms; links to the source code, the user guide and the issues of the repository, each in a new tab ([ADR 0011](../architecture/decisions/0011-licensing.md)) |
 | Log out | `log-out` | An action at the end of the navigation, not a section |
@@ -133,7 +134,7 @@ Usenet has no profile pictures. Every author gets a round icon instead: the Luci
 
 [spec 015](../specs/015-accessibility-and-mobile-fixes/spec.md); the checks are in the [accessibility checklist](../accessibility-checklist.md).
 
-- **Below 768 pixels** the mobile layout applies. The sidebar is a menu that opens over the page with a button in the top bar, and closes after a group or another page was chosen, or with the button "Close the menu" at its top.
+- **Below 768 pixels** the mobile layout applies. The groups are shown as cards, also when the classic view is chosen. The sidebar is a menu that opens over the page with a button in the top bar, and closes after a group or another page was chosen, or with the button "Close the menu" at its top.
 - **Buttons with icon and label** in the group header, the thread page header and the paging row of the group list show only their icon there, with a tooltip. The label stays for screen readers.
 - **"Skip to content"** is the first element of every page. It is shown while it has the focus.
 - **After a change of page** the focus is on the main heading of the new page; after a change of the settings section, on the heading of the section.

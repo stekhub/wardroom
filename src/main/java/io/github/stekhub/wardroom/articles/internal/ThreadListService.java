@@ -82,7 +82,8 @@ class ThreadListService {
     }
 
     /**
-     * @param sort    {@code newest}, {@code activity} or {@code discussed}; {@code null} for the default
+     * @param sort    {@code newest}, {@code oldest}, {@code activity}, {@code discussed} or
+     *                {@code least-discussed}; {@code null} for the default
      * @param until   an ISO 8601 instant for a date view, or {@code null}
      * @param rangeId the range of a date view; required with {@code until}
      * @param cursor  the cursor of the page before, or {@code null}
@@ -289,10 +290,12 @@ class ThreadListService {
         }
         return switch (sort) {
             case "newest" -> ThreadOrder.NEWEST;
+            case "oldest" -> ThreadOrder.OLDEST;
             case "activity" -> ThreadOrder.ACTIVITY;
             case "discussed" -> ThreadOrder.DISCUSSED;
+            case "least-discussed" -> ThreadOrder.LEAST_DISCUSSED;
             default -> throw new FieldValidationException("sort",
-                    "The sort order must be newest, activity or discussed.");
+                    "The sort order must be newest, oldest, activity, discussed or least-discussed.");
         };
     }
 

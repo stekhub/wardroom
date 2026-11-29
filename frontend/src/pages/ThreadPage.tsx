@@ -1,42 +1,37 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, CheckCheck, EyeOff } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { UNEXPECTED_ERROR } from '@/api/problem'
-import { LabelledIconButton } from '@/components/LabelledIconButton'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   type Subscription,
   useReloadSubscriptions,
   useSubscriptions,
 } from '@/groups/subscriptionState'
-import { type IgnoreRule, useIgnoring } from '@/ignoring/ignoreState'
 import { useNextUnread } from '@/keyboard/nextUnread'
+import { GroupView } from '@/pages/GroupPage'
 import { ReadingColumn } from '@/pages/ReadingColumn'
+import { useOpenThread } from '@/threads/openThread'
+import { ThreadActions, ThreadNotices } from '@/threads/ThreadParts'
 import { ThreadArticles } from '@/threads/ThreadArticles'
-import {
-  DEFAULT_SORT,
-  fetchThread,
-  type RequestFailure,
-  type Thread,
-  type ThreadArticle,
-  type ThreadPageState,
-  threadKey,
-  useShownReadState,
-} from '@/threads/threadState'
+import { DEFAULT_SORT, type ThreadPageState, useShownReadState } from '@/threads/threadState'
+import { useClassicView } from '@/view/viewSetting'
 
 /**
  * The thread page (spec 008): one thread with its replies nested, in the place of the thread list
  * of its group. The address can name any article of the thread; `?article=` scrolls to one of
  * them (spec 014).
+ *
+ * In the classic view (spec 019) the address opens the group with the thread open in the tree and
+ * the article selected.
  */
 export function ThreadPage() {
   const parameters = useParams()
   const groupId = Number(parameters.groupId)
   const articleId = Number(parameters.articleId)
   const subscriptions = useSubscriptions()
+  const classic = useClassicView()
+  const [searchParams] = useSearchParams()
 
   if (subscriptions.data === undefined) {
     return (
@@ -62,6 +57,20 @@ export function ThreadPage() {
           and subscribe to it.
         </p>
       </ReadingColumn>
+    )
+  }
+  if (classic) {
+    const selectedArticleId = Number(searchParams.get('article') ?? Number.NaN)
+    return (
+      <GroupView
+        key={articleId}
+        subscription={subscription}
+        sort={DEFAULT_SORT}
+        openAt={{
+          threadArticleId: articleId,
+          articleId: Number.isInteger(selectedArticleId) ? selectedArticleId : articleId,
+        }}
+      />
     )
   }
   return (
@@ -110,7 +119,6 @@ function OpenThread({
   articleId: number
 }) {
   const groupId = subscription.groupId
-  const queryClient = useQueryClient()
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const pageState = location.state as ThreadPageState | null
@@ -119,19 +127,9 @@ function OpenThread({
   const initialArticleId = Number(searchParams.get('article') ?? Number.NaN)
   const goToNextUnread = useNextUnread()
   const reloadSubscriptions = useReloadSubscriptions()
-  const { showArticleRead, showArticleUnread, markThreadRead } = useShownReadState()
-  const { ignore, stopIgnoring } = useIgnoring()
-  const key = threadKey(groupId, articleId)
-  const thread = useQuery<Thread, RequestFailure>({
-    queryKey: key,
-    queryFn: () => fetchThread(groupId, articleId),
-    // The "new" markers stay while the thread is read; opening it again asks again.
-    staleTime: Infinity,
-    gcTime: 0,
-    retry: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  })
+  const { showArticleRead, showArticleUnread } = useShownReadState()
+  const { thread, markRead, ignoreThread, stopIgnoringThread, ignoreAuthorOf, showThreadAgain } =
+    useOpenThread(groupId, articleId)
 
   if (thread.data === undefined) {
     if (thread.error === null || thread.isFetching) {
@@ -163,93 +161,6 @@ function OpenThread({
 
   const shownThread = thread.data
   const subject = shownThread.articles.find((article) => !article.isStub)?.subject ?? '(no subject)'
-  const unreadInGroup = shownThread.articles.some(
-    (article) => !article.isStub && !article.read && (article.otherGroup ?? null) === null,
-  )
-
-  async function markRead(): Promise<boolean> {
-    if (!(await markThreadRead(groupId, articleId, shownThread.rootId))) {
-      toast.error(UNEXPECTED_ERROR)
-      return false
-    }
-    queryClient.setQueryData<Thread>(key, (shown) =>
-      shown === undefined
-        ? shown
-        : {
-            ...shown,
-            articles: shown.articles.map((article) =>
-              article.isStub || (article.otherGroup ?? null) !== null
-                ? article
-                : { ...article, read: true },
-            ),
-          },
-    )
-    return true
-  }
-
-  /** Shows the thread as ignored by the rule, or as not ignored, without asking for it again. */
-  function showThreadIgnored(rule: IgnoreRule | null) {
-    queryClient.setQueryData<Thread>(key, (shown) =>
-      shown === undefined
-        ? shown
-        : { ...shown, ignored: rule !== null, ignoreRuleIds: rule === null ? [] : [rule.id] },
-    )
-  }
-
-  async function stopIgnoringThread() {
-    if (await stopIgnoring(shownThread.ignoreRuleIds)) {
-      showThreadIgnored(null)
-    } else {
-      toast.error(UNEXPECTED_ERROR)
-    }
-  }
-
-  /** Every article of the author on this page is shown as ignored, or as before. */
-  function ignoreAuthorOf(article: ThreadArticle) {
-    const authorKey = article.authorKey ?? null
-    void ignore('AUTHOR', article.id, (rule) => {
-      queryClient.setQueryData<Thread>(key, (shown) =>
-        shown === undefined
-          ? shown
-          : {
-              ...shown,
-              articles: shown.articles.map((candidate) =>
-                (candidate.authorKey ?? null) === authorKey
-                  ? { ...candidate, ignoredAuthor: rule !== null }
-                  : candidate,
-              ),
-            },
-      )
-    })
-  }
-
-  /**
-   * Asks for the thread again and keeps the "new" markers: after a stub was fetched, whose author,
-   * date and maybe place in the thread are known now, and after a reply was sent.
-   */
-  async function showThreadAgain() {
-    let current: Thread
-    try {
-      current = await fetchThread(groupId, articleId)
-    } catch {
-      // The thread stays as it is shown.
-      return
-    }
-    queryClient.setQueryData<Thread>(key, (shown) => {
-      // An article that was new when the page opened keeps its marker.
-      const shownAsNew = new Set(
-        shown?.articles.filter((article) => !article.isStub && !article.read).map(({ id }) => id),
-      )
-      return {
-        ...current,
-        articles: current.articles.map((article) =>
-          shownAsNew.has(article.id) ? { ...article, read: false } : article,
-        ),
-      }
-    })
-  }
-
-  const ignoredWord = shownThread.ignoredWord ?? null
 
   return (
     <>
@@ -258,61 +169,13 @@ function OpenThread({
         <h1 className="min-w-0 flex-1 text-xl font-semibold tracking-tight break-words">
           {subject}
         </h1>
-        <div className="flex flex-wrap gap-2">
-          <LabelledIconButton
-            icon={<CheckCheck />}
-            label="Mark thread as read"
-            disabled={!unreadInGroup}
-            onClick={() => void markRead()}
-          />
-          {!shownThread.ignored && (
-            <LabelledIconButton
-              icon={<EyeOff />}
-              label="Ignore thread"
-              onClick={() => void ignore('THREAD', articleId, showThreadIgnored)}
-            />
-          )}
-        </div>
+        <ThreadActions
+          thread={shownThread}
+          onMarkRead={() => void markRead()}
+          onIgnore={ignoreThread}
+        />
       </header>
-      {ignoredWord !== null && (
-        <div
-          role="status"
-          className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm"
-        >
-          <p className="flex min-w-0 items-center gap-2">
-            <EyeOff aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-            {/* The word was typed by the owner and is shown as text only. */}
-            <span className="min-w-0 break-words">
-              Hidden in the list by the ignored word “{ignoredWord}”
-            </span>
-          </p>
-          <Link
-            to="/settings/ignored"
-            className="rounded-sm font-medium underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            Ignored words
-          </Link>
-        </div>
-      )}
-      {shownThread.ignored && (
-        <div
-          role="status"
-          className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm"
-        >
-          <p className="flex items-center gap-2">
-            <EyeOff aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-            You ignore this thread
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void stopIgnoringThread()}
-          >
-            Stop ignoring
-          </Button>
-        </div>
-      )}
+      <ThreadNotices thread={shownThread} onStopIgnoring={() => void stopIgnoringThread()} />
       <ThreadArticles
         thread={shownThread}
         onArticleRead={(article) => {

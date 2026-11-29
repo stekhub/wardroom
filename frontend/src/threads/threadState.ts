@@ -16,7 +16,7 @@ export type Thread = components['schemas']['Thread']
 export type ThreadArticle = components['schemas']['ThreadArticle']
 
 /** The sort orders of the thread list, as the address and the backend name them (spec 008). */
-export const SORTS = ['newest', 'activity', 'discussed'] as const
+export const SORTS = ['newest', 'oldest', 'activity', 'discussed', 'least-discussed'] as const
 export type Sort = (typeof SORTS)[number]
 export const DEFAULT_SORT: Sort = 'activity'
 

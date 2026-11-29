@@ -27,8 +27,8 @@ The order in which the MVP is built, and the status of each step. Each step is o
 | 19 | Dark theme | Spec 013; UI concept | Done |
 | 20 | Next unread, mark as unread and keyboard shortcuts | Spec 014 | Done |
 | 21 | Accessibility and mobile fixes | Spec 015, 022, 023; UI concept | Done |
-| 22 | Full-text search | Spec 016 | In review |
-| 23 | Classic view | Spec 019; spec 008 | Not started |
+| 22 | Full-text search | Spec 016 | Done |
+| 23 | Classic view | Spec 019; spec 008 | Done |
 | 24 | Choosing the groups of a post | Spec 024; spec 009 | Not started |
 | 25 | Release 1.0 | Spec 025; ADR 0004; CONTRIBUTING | Not started |
 | 26 | Windows app (after 1.0) | Spec 026; ADR 0036, 0037 | Not started |
@@ -349,6 +349,36 @@ Decided by the owner on 2026-11-26:
 ## Notes
 
 Progress notes, deviations and findings, newest first.
+
+**Step 23, classic view (2026-11-29)**
+
+Built:
+
+- The setting "View" in the section "Preferences", stored in the browser under `wardroom.view`. Below 768 pixels the cards are shown, whatever the choice.
+- `ClassicThreads`: the list of the threads as a WAI-ARIA tree grid, and the selected article. It takes the place of the cards in the thread list and in the date view.
+- Three columns, decided by the owner after trying the first version with the article below the list: the groups, the list under a compact header of the group, and the article. `GroupView` lays them out and hands the element for the article to the list through `ArticlePaneSlot`. Narrower than 1100 pixels, the article is below the list.
+- A row has the author icon and two lines: the subject, and the author, the date and the replies.
+- The setting "Reading pane of the classic view", decided by the owner after trying the three columns: the article on the right of the list or at the bottom. Below the list, in a window of at least 1100 pixels, the list is a table with the columns Subject, Author, Date and Replies.
+- The split between list and article can be dragged and moved with the arrow keys, and is kept in the browser for each layout. It is Wardroom's own code: a package for it made the script 56 kB larger.
+- After a comparison with classic newsreaders, decided by the owner: a closed thread shows its number of unread articles, the column headers "Date" and "Replies" sort in both directions, for which the thread list has the two new orders `oldest` and `least-discussed` (spec 008), and "Fixed width" is remembered (spec 007).
+- The list of groups in the sidebar shows a thin scrollbar while the pointer or the focus is in it.
+- The article is shown as on the thread page, with the buttons and the notes of its thread. For this, the thread page and the classic view share `useOpenThread`, `ThreadActions` and `ThreadNotices`, and `ThreadArticles` can show one article alone.
+- The keys: the arrow keys show the article of the row they reach, right opens a thread and left closes it; `N`, `Space`, `J`, `K`, `R` and `C` as in spec 014. `useNextUnread` can hand a thread to the view that shows it, in place of opening the thread page.
+- The address of a thread page opens the group with the thread open and the article selected.
+- The UI concept, the user guide (new part "Classic view") and spec 019 are updated.
+
+Decisions: the 7, the 11 and the 6 points of the owner and the 19 points of the AI assistant, open to a veto, are under "Changes" in spec 019. Of the latter, the ones most worth a look: selecting a row does not change the address, and a row is no longer bold as soon as its article was read.
+
+Findings:
+
+- A test found that `N` right after `C` used the thread as it was before `C`, and showed it as unread again. `N` now reads the thread as it is shown at that moment.
+- The scratch instance has no server to fetch from, so an article without cached text shows "The text could not be loaded". That is the message of spec 007, not a fault of the view.
+
+Verified:
+
+- `mvnw verify` passes with 770 backend tests and 364 frontend tests; 25 of them are new, 24 for the classic view and one for "Fixed width".
+- Tried by hand with the built jar on a scratch instance: three columns and the table with the article below it at 1440 pixels in the light theme, the article below rows of two lines at 1000 pixels in the dark theme; dragging the line, moving it with the arrow keys, the double click, and the stored position; a click on a row, opening a thread, the read state in the list and in the sidebar; no sideways scrolling, and the page itself does not scroll.
+- Not tried by hand: the keys in the list (covered by tests), a thread with hundreds of articles, a screen reader, and a real phone.
 
 **Two more groups ignored by default (2026-11-29)**
 

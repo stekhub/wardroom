@@ -1,20 +1,29 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { LoaderCircle } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useId, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { problemMessage, UNEXPECTED_ERROR } from '@/api/problem'
 import { Button } from '@/components/ui/button'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import type { Subscription } from '@/groups/subscriptionState'
 import { cn } from '@/lib/utils'
-import { ThreadCards } from '@/threads/ThreadCards'
+import { type OpenAt, ThreadRows } from '@/threads/ThreadRows'
 import { DEFAULT_SORT, fetchThreadPage, type Sort, useThreadList } from '@/threads/threadState'
+import { useClassicView } from '@/view/viewSetting'
 
 const SORT_TABS: { sort: Sort; label: string }[] = [
   { sort: 'newest', label: 'Newest' },
   { sort: 'activity', label: 'Latest activity' },
   { sort: 'discussed', label: 'Most discussed' },
+]
+
+/** The menu of the classic view also has the orders its column headers reach with a second click (spec 019). */
+const SORT_MENU: { sort: Sort; label: string }[] = [
+  ...SORT_TABS,
+  { sort: 'oldest', label: 'Oldest' },
+  { sort: 'least-discussed', label: 'Least discussed' },
 ]
 
 const COUNT = new Intl.NumberFormat('en')
@@ -23,8 +32,20 @@ const COUNT = new Intl.NumberFormat('en')
  * The thread list of a group in the normal view (spec 008): sort tabs, cards, "Load older
  * discussions" at the end, and the button that says that a synchronization brought something new.
  */
-export function ThreadList({ subscription, sort }: { subscription: Subscription; sort: Sort }) {
+export function ThreadList({
+  subscription,
+  sort,
+  openAt,
+}: {
+  subscription: Subscription
+  sort: Sort
+  /** In the classic view: the thread to open and the article to select (spec 019). */
+  openAt?: OpenAt
+}) {
   const groupId = subscription.groupId
+  const classic = useClassicView()
+  const navigate = useNavigate()
+  const sortFieldId = useId()
   const queryClient = useQueryClient()
   const list = useThreadList(groupId, `sort:${sort}`, () => ({ sort }))
   const [loadingOlder, setLoadingOlder] = useState(false)
@@ -96,24 +117,49 @@ export function ThreadList({ subscription, sort }: { subscription: Subscription;
   const firstSynchronization = syncedAt === null && (subscription.sync.error ?? '') === ''
   const rangeId = lastPage?.rangeId ?? null
   return (
-    <section aria-label="Discussions">
-      <nav aria-label="Sort order" className="mb-4 flex gap-1 border-b">
-        {SORT_TABS.map((tab) => (
-          <Link
-            key={tab.sort}
-            to={tab.sort === DEFAULT_SORT ? '.' : `?sort=${tab.sort}`}
-            aria-current={tab.sort === sort ? 'page' : undefined}
-            className={cn(
-              '-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
-              tab.sort === sort
-                ? 'border-primary text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground',
-            )}
+    <section aria-label="Discussions" className={cn(classic && 'flex min-h-0 flex-1 flex-col')}>
+      {classic ? (
+        <div className="mb-2 flex items-center gap-2 text-sm">
+          <label htmlFor={sortFieldId} className="text-muted-foreground">
+            Sort by
+          </label>
+          <NativeSelect
+            id={sortFieldId}
+            size="sm"
+            value={sort}
+            onChange={(event) => {
+              const chosen = event.target.value
+              void navigate(
+                `/groups/${String(groupId)}${chosen === DEFAULT_SORT ? '' : `?sort=${chosen}`}`,
+              )
+            }}
           >
-            {tab.label}
-          </Link>
-        ))}
-      </nav>
+            {SORT_MENU.map((entry) => (
+              <NativeSelectOption key={entry.sort} value={entry.sort}>
+                {entry.label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </div>
+      ) : (
+        <nav aria-label="Sort order" className="mb-4 flex gap-1 border-b">
+          {SORT_TABS.map((tab) => (
+            <Link
+              key={tab.sort}
+              to={tab.sort === DEFAULT_SORT ? '.' : `?sort=${tab.sort}`}
+              aria-current={tab.sort === sort ? 'page' : undefined}
+              className={cn(
+                '-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
+                tab.sort === sort
+                  ? 'border-primary text-foreground'
+                  : 'border-transparent text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {tab.label}
+            </Link>
+          ))}
+        </nav>
+      )}
       {changedCount > 0 && (
         <div className="sticky top-2 z-10 mb-3 flex justify-center">
           <Button type="button" size="sm" className="shadow-md" onClick={() => void showNew()}>
@@ -122,8 +168,9 @@ export function ThreadList({ subscription, sort }: { subscription: Subscription;
           </Button>
         </div>
       )}
-      <ThreadCards
-        groupId={groupId}
+      <ThreadRows
+        subscription={subscription}
+        openAt={openAt}
         list={list}
         listQuery={{ sort }}
         empty={

@@ -1,8 +1,11 @@
 import { CheckCheck, RefreshCw, SquarePen } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api } from '@/api/client'
 import { problemMessage, UNEXPECTED_ERROR } from '@/api/problem'
+import { ArticlePaneSlot } from '@/classic/articlePaneSlot'
+import { ClassicSplit } from '@/classic/ClassicSplit'
 import { Badge } from '@/components/ui/badge'
 import { LabelledIconButton } from '@/components/LabelledIconButton'
 import { Button } from '@/components/ui/button'
@@ -18,9 +21,12 @@ import {
   useReloadSubscriptions,
   useSubscriptions,
 } from '@/groups/subscriptionState'
+import { cn } from '@/lib/utils'
 import { ReadingColumn } from '@/pages/ReadingColumn'
 import { ThreadList } from '@/threads/ThreadList'
-import { DEFAULT_SORT, SORTS, useShownReadState } from '@/threads/threadState'
+import type { OpenAt } from '@/threads/ThreadRows'
+import { DEFAULT_SORT, type Sort, SORTS, useShownReadState } from '@/threads/threadState'
+import { useClassicLayout, useClassicView } from '@/view/viewSetting'
 
 /**
  * The group view (UI concept): its header, with the large group icon, the name, the badges, the
@@ -70,19 +76,69 @@ export function GroupPage() {
     )
   }
   return (
-    <ReadingColumn>
-      <GroupHeader subscription={subscription} />
-      {day !== null && until !== undefined ? (
-        <DateView key={day} groupId={groupId} day={day} until={until} />
-      ) : (
-        <ThreadList key={`${String(groupId)}:${sort}`} subscription={subscription} sort={sort} />
-      )}
-    </ReadingColumn>
+    <GroupView
+      subscription={subscription}
+      sort={sort}
+      date={day !== null && until !== undefined ? { day, until } : undefined}
+    />
   )
 }
 
-/** The group name comes from the server and is shown as text only. */
-function GroupHeader({ subscription }: { subscription: Subscription }) {
+interface GroupViewProps {
+  subscription: Subscription
+  sort: Sort
+  /** The day of the date view; without it, the thread list in the order of `sort`. */
+  date?: { day: string; until: number }
+  /** In the classic view: the thread to open and the article to select (spec 019). */
+  openAt?: OpenAt
+}
+
+/**
+ * The header of a group and its threads. In the classic view (spec 019) it fills the height of the
+ * window: the list of the group with a compact header, and the selected article beside or below
+ * it, each scrolling on its own. Otherwise the view is a reading column.
+ */
+export function GroupView({ subscription, sort, date, openAt }: GroupViewProps) {
+  const classic = useClassicView()
+  const layout = useClassicLayout()
+  const groupId = subscription.groupId
+  // The element the classic view draws the selected article into.
+  const [articlePane, setArticlePane] = useState<HTMLElement | null>(null)
+  const content = (
+    <>
+      <GroupHeader subscription={subscription} compact={classic} />
+      {date !== undefined ? (
+        <DateView key={date.day} subscription={subscription} day={date.day} until={date.until} />
+      ) : (
+        <ThreadList
+          key={`${String(groupId)}:${sort}`}
+          subscription={subscription}
+          sort={sort}
+          openAt={openAt}
+        />
+      )}
+    </>
+  )
+  if (classic) {
+    return (
+      <ArticlePaneSlot.Provider value={articlePane}>
+        {/* The height of the window without the top bar. */}
+        <div className="h-[calc(100svh-3rem)] min-h-[36rem] p-4">
+          {/* Each layout has its own split, so the other one starts anew. */}
+          <ClassicSplit key={layout} layout={layout} list={content} articleRef={setArticlePane} />
+        </div>
+      </ArticlePaneSlot.Provider>
+    )
+  }
+  return <ReadingColumn>{content}</ReadingColumn>
+}
+
+/**
+ * The group name comes from the server and is shown as text only.
+ *
+ * @param compact the header of the classic view: a small icon and name, and buttons without labels
+ */
+function GroupHeader({ subscription, compact }: { subscription: Subscription; compact: boolean }) {
   const navigate = useNavigate()
   const reloadSubscriptions = useReloadSubscriptions()
   const { showGroupRead } = useShownReadState()
@@ -113,12 +169,24 @@ function GroupHeader({ subscription }: { subscription: Subscription }) {
   const synchronizing = subscription.sync.running
 
   return (
-    <header className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3">
-      <GroupIcon name={subscription.name} description={subscription.description} size="large" />
+    <header
+      className={cn(
+        'flex flex-wrap items-center',
+        compact ? 'mb-2 gap-x-2 gap-y-1' : 'mb-6 gap-x-4 gap-y-3',
+      )}
+    >
+      <GroupIcon
+        name={subscription.name}
+        description={subscription.description}
+        size={compact ? 'small' : 'large'}
+      />
       {/* Narrow, the name keeps its room and its lines, and the buttons move below it. */}
       <div className="min-w-0 flex-1 max-md:min-w-40">
         <h1
-          className="truncate text-xl font-semibold tracking-tight max-md:break-all max-md:whitespace-normal"
+          className={cn(
+            'truncate font-semibold tracking-tight max-md:break-all max-md:whitespace-normal',
+            compact ? 'text-base' : 'text-xl',
+          )}
           title={subscription.name}
         >
           {subscription.name}
@@ -131,7 +199,7 @@ function GroupHeader({ subscription }: { subscription: Subscription }) {
           {subscription.removed && <Badge variant="outline">Removed from the server</Badge>}
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={cn('flex flex-wrap items-center', compact ? 'gap-0.5' : 'gap-2')}>
         <SubscribeToggle
           groupId={subscription.groupId}
           groupName={subscription.name}
@@ -162,12 +230,16 @@ function GroupHeader({ subscription }: { subscription: Subscription }) {
           <LabelledIconButton
             icon={<SquarePen />}
             label="New discussion"
+            iconOnly={compact}
+            variant={compact ? 'ghost' : 'outline'}
             to={`/groups/${String(subscription.groupId)}/new`}
           />
         )}
         <LabelledIconButton
           icon={<CheckCheck />}
           label="Mark all as read"
+          iconOnly={compact}
+          variant={compact ? 'ghost' : 'outline'}
           onClick={() => void markAllRead()}
         />
       </div>

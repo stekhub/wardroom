@@ -4,6 +4,7 @@ import { api } from '@/api/client'
 import type { components } from '@/api/schema'
 import { ArticleText } from '@/articles/ArticleText'
 import { type Content, type ContentError, contentKey, fetchContent } from '@/articles/contentState'
+import { chooseFixedWidth, useFixedWidth } from '@/articles/fixedWidth'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useReloadSubscriptions } from '@/groups/subscriptionState'
@@ -114,7 +115,8 @@ interface LoadedContentProps {
 }
 
 function LoadedContent({ content, onRead, marksRead }: LoadedContentProps) {
-  const [fixedWidth, setFixedWidth] = useState(false)
+  // One choice for all articles, kept in the browser.
+  const fixedWidth = useFixedWidth()
   const [headersShown, setHeadersShown] = useState(false)
   useMarkRead(content.articleId, marksRead, onRead)
 
@@ -147,7 +149,7 @@ function LoadedContent({ content, onRead, marksRead }: LoadedContentProps) {
           aria-pressed={fixedWidth}
           className="text-muted-foreground"
           onClick={() => {
-            setFixedWidth((shown) => !shown)
+            chooseFixedWidth(!fixedWidth)
           }}
         >
           Fixed width

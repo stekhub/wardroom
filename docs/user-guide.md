@@ -7,7 +7,7 @@ This guide covers running Wardroom after the installation. For the installation 
 - [Login and security](#login-and-security)
 - [Backups and updates](#backups-and-updates)
 - [Troubleshooting](#troubleshooting)
-- [Finding groups](#finding-groups), [Searching](#searching), [Ignoring](#ignoring), [On a phone and with a screen reader](#on-a-phone-and-with-a-screen-reader)
+- [Classic view](#classic-view), [Finding groups](#finding-groups), [Searching](#searching), [Ignoring](#ignoring), [On a phone and with a screen reader](#on-a-phone-and-with-a-screen-reader)
 - [Advanced: keeping the encryption key outside the data directory](#advanced-keeping-the-encryption-key-outside-the-data-directory)
 - [Building from source](#building-from-source)
 
@@ -38,6 +38,19 @@ An article that a key reaches is marked as read. The keys do nothing while you t
 To read an article again later, choose "Mark as unread" in its menu. It stays unread until you open the discussion again or a key reaches it.
 
 The keys can be turned off in the settings, section "Preferences". The setting is stored in the browser, like the theme.
+
+## Classic view
+
+Wardroom can show a group the way classic newsreaders do: a compact list of subjects, and the article you select. Choose "Classic" under "View of a group" in the settings, section "Preferences". The choice applies to all groups and is stored in the browser, like the theme.
+
+- **Where the article is shown** is your choice, under "Reading pane of the classic view" in the same section. "On the right" gives three columns: your groups, the list and the article. "At the bottom" shows the list as a table at full width, with the article under it.
+- **The line between the list and the article can be dragged** to give one of them more room. A double click puts it back. With the keyboard, move to the line with Tab and use the arrow keys.
+- **The list** shows every discussion as one row with the subject, the author, the date, the number of replies and how many articles of it are unread. In the table, a click on "Date" or "Replies" sorts the list by it. A second click turns the order, and a third brings back the usual one. The arrow in front of a row opens the discussion and shows its replies indented below it.
+- **Above the list** are the buttons of the group as icons, and "Sort by" for the order of the list. Point at an icon to see what it does.
+- **Unread articles are bold**, with a dot. A discussion is bold while it has an unread article.
+- **A click on a row shows its article** and marks it as read. Reply, "Mark as unread", "Ignore author", "Mark thread as read" and "Ignore thread" are there, as on the page of a discussion.
+- **With the keyboard:** the arrow keys up and down show the next and the previous article, the arrow right opens a discussion and the arrow left closes it. The keys of "Reading with the keyboard" work too: `N` shows the next unread article, and `Space` scrolls the article.
+- **In a window that is not wide enough** for three columns, the article is always below the list. On a phone or in a narrow window Wardroom shows the cards, whatever you chose.
 
 ## Finding groups
 

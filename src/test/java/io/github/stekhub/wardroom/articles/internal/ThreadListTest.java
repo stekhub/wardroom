@@ -138,6 +138,9 @@ class ThreadListTest {
         assertThat(cardSubjects(Map.of("sort", "activity"))).containsExactly("C", "B", "A", "E", "D");
         assertThat(cardSubjects(Map.of())).containsExactly("C", "B", "A", "E", "D");
         assertThat(cardSubjects(Map.of("sort", "discussed"))).containsExactly("C", "A", "E", "B", "D");
+        // The two orders the other way round.
+        assertThat(cardSubjects(Map.of("sort", "oldest"))).containsExactly("D", "C", "E", "A", "B");
+        assertThat(cardSubjects(Map.of("sort", "least-discussed"))).containsExactly("D", "B", "E", "A", "C");
     }
 
     @Test
@@ -149,7 +152,7 @@ class ThreadListTest {
         }
         threadAll();
 
-        for (String sort : List.of("newest", "activity", "discussed")) {
+        for (String sort : List.of("newest", "oldest", "activity", "discussed", "least-discussed")) {
             List<String> allAtOnce = cardSubjects(Map.of("sort", sort));
             assertThat(allAtOnce).hasSize(11).doesNotHaveDuplicates();
 
@@ -216,7 +219,7 @@ class ThreadListTest {
         String until = Instant.ofEpochMilli(0).toString();
         String cursorOfNewest = new ThreadCursor(ThreadOrder.NEWEST, 1, 1, 1).encode();
 
-        assertRejected(Map.of("sort", "oldest"), "sort");
+        assertRejected(Map.of("sort", "largest"), "sort");
         assertRejected(Map.of("until", "2015-01-01"), "until");
         assertRejected(Map.of("until", until), "rangeId");
         assertRejected(Map.of("until", until, "rangeId", String.valueOf(rangeOfOtherGroupId)), "rangeId");
@@ -340,7 +343,7 @@ class ThreadListTest {
         markRead(idOf("<a>"));
         markRead(idOf("<e2>"));
 
-        for (String sort : List.of("newest", "activity", "discussed")) {
+        for (String sort : List.of("newest", "oldest", "activity", "discussed", "least-discussed")) {
             List<Integer> expected = new ArrayList<>();
             threads(Map.of("sort", sort)).get("items").forEach(item -> {
                 if (item.get("unreadCount").asInt() > 0) {
@@ -424,7 +427,7 @@ class ThreadListTest {
         assertThat(browser.get(nextUnreadPath(groupId))).hasStatus(HttpStatus.NO_CONTENT);
         assertThat(browser.get(nextUnreadPath(groupId), Map.of("after", String.valueOf(readId))))
                 .hasStatus(HttpStatus.NO_CONTENT);
-        assertNextUnreadRejected(Map.of("sort", "oldest"), "sort");
+        assertNextUnreadRejected(Map.of("sort", "largest"), "sort");
         assertNextUnreadRejected(Map.of("after", "-1"), "after");
         assertNextUnreadRejected(Map.of("until", Instant.ofEpochMilli(0).toString()), "rangeId");
         assertNextUnreadRejected(Map.of("rangeId", String.valueOf(rangeId)), "rangeId");

@@ -9,8 +9,11 @@ import type { components } from '@/api/schema'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { dayOf, formatDay } from '@/groups/days'
-import { ThreadCards } from '@/threads/ThreadCards'
+import type { Subscription } from '@/groups/subscriptionState'
+import { cn } from '@/lib/utils'
+import { ThreadRows } from '@/threads/ThreadRows'
 import { LIST_KEPT_MILLIS, threadListsOfGroup, useThreadList } from '@/threads/threadState'
+import { useClassicView } from '@/view/viewSetting'
 
 type JumpResult = components['schemas']['JumpResult']
 type Range = components['schemas']['Range']
@@ -41,7 +44,17 @@ function dateListView(day: string) {
  * @param day   the chosen day as `YYYY-MM-DD`
  * @param until the end of that day in the time zone of the browser, in milliseconds
  */
-export function DateView({ groupId, day, until }: { groupId: number; day: string; until: number }) {
+export function DateView({
+  subscription,
+  day,
+  until,
+}: {
+  subscription: Subscription
+  day: string
+  until: number
+}) {
+  const groupId = subscription.groupId
+  const classic = useClassicView()
   const queryClient = useQueryClient()
   const jump = useQuery({
     queryKey: jumpKey(groupId, day),
@@ -93,7 +106,7 @@ export function DateView({ groupId, day, until }: { groupId: number; day: string
   }, [queryClient, groupId, day])
 
   return (
-    <section aria-label="Date view">
+    <section aria-label="Date view" className={cn(classic && 'flex min-h-0 flex-1 flex-col')}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border bg-muted/50 px-3 py-2 text-sm">
         {/* The last millisecond of the chosen day. */}
         <p>Showing up to {formatDay(until - 1)}</p>
@@ -135,7 +148,7 @@ export function DateView({ groupId, day, until }: { groupId: number; day: string
           <BeforeOldestArticle groupId={groupId} oldestDate={jump.data.oldestDate ?? null} />
         ) : (
           <DateThreads
-            groupId={groupId}
+            subscription={subscription}
             day={day}
             until={until}
             range={range}
@@ -147,7 +160,7 @@ export function DateView({ groupId, day, until }: { groupId: number; day: string
 }
 
 interface DateThreadsProps {
-  groupId: number
+  subscription: Subscription
   day: string
   until: number
   range: Range
@@ -155,7 +168,8 @@ interface DateThreadsProps {
 }
 
 /** The threads of the range up to the day, and "Load older discussions" at their end. */
-function DateThreads({ groupId, day, until, range, onRangeGone }: DateThreadsProps) {
+function DateThreads({ subscription, day, until, range, onRangeGone }: DateThreadsProps) {
+  const groupId = subscription.groupId
   const queryClient = useQueryClient()
   const [loadingOlder, setLoadingOlder] = useState(false)
   // The list is asked for again with the range as it is after "Load older discussions".
@@ -205,8 +219,8 @@ function DateThreads({ groupId, day, until, range, onRangeGone }: DateThreadsPro
   }
 
   return (
-    <ThreadCards
-      groupId={groupId}
+    <ThreadRows
+      subscription={subscription}
       list={list}
       listQuery={{ until: new Date(until).toISOString(), rangeId: listRangeId }}
       empty={<p className="text-sm text-muted-foreground">No discussions up to this day</p>}

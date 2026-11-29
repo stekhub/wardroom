@@ -148,7 +148,7 @@ class ThreadController {
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @GetMapping(path = "/api/groups/{groupId}/threads", produces = MediaType.APPLICATION_JSON_VALUE)
     ThreadPageBody threads(@PathVariable long groupId,
-            @Parameter(description = "newest, activity (the default) or discussed; not together with until")
+            @Parameter(description = "newest, oldest, activity (the default), discussed or least-discussed; not together with until")
             @RequestParam(required = false) String sort,
             @Parameter(description = "An ISO 8601 instant: only threads that began before this time, newest "
                     + "first")
@@ -179,7 +179,7 @@ class ThreadController {
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @GetMapping(path = "/api/groups/{groupId}/threads/next-unread", produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<NextUnreadThreadBody> nextUnread(@PathVariable long groupId,
-            @Parameter(description = "As for the thread list: newest, activity (the default) or discussed; not "
+            @Parameter(description = "As for the thread list: newest, oldest, activity (the default), discussed or least-discussed; not "
                     + "together with until")
             @RequestParam(required = false) String sort,
             @Parameter(description = "An article of the current thread; the search begins after that thread. "
