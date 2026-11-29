@@ -28,6 +28,8 @@ A server can offer tens of thousands of groups, and many of them went quiet long
 - **Subscriptions:** search the groups your server offers, subscribe to the ones you like and see unread counts.
 - **Posting:** start new threads and reply to articles.
 - **Local cache:** synchronized articles are stored locally, so reading is fast.
+- **Search:** find words and phrases in the articles Wardroom has stored, in one group or in all.
+- **Classic view:** read a group as a compact list of subjects with a reading pane, on the right or at the bottom.
 - **Ignoring:** hide authors, threads, groups and words in subjects you do not want to see.
 - **Light and dark theme, phone and keyboard:** Wardroom follows the theme of your system, works on a narrow screen and can be used with keyboard shortcuts.
 - **Two-factor authentication:** protect the login with a code from an authenticator app.
