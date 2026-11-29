@@ -350,6 +350,12 @@ Decided by the owner on 2026-11-26:
 
 Progress notes, deviations and findings, newest first.
 
+**Release 0.11.0 (2026-11-30)**
+
+- The owner asked for the release of 0.11.0 on 2026-11-30, after step 23. It has the steps 22 and 23: the full-text search and the classic view, with the lower memory limit of the image and two more groups ignored by default.
+- The version in `pom.xml` is `0.11.0` for the release; the tag `v0.11.0` goes on the merge commit (`CONTRIBUTING.md`).
+- Added by the AI assistant, open to a veto: the README names the search and the classic view.
+
 **Step 23, classic view (2026-11-29)**
 
 Built:
