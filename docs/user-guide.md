@@ -46,7 +46,7 @@ Wardroom can show a group the way classic newsreaders do: a compact list of subj
 - **Where the article is shown** is your choice, under "Reading pane of the classic view" in the same section. "On the right" gives three columns: your groups, the list and the article. "At the bottom" shows the list as a table at full width, with the article under it.
 - **The line between the list and the article can be dragged** to give one of them more room. A double click puts it back. With the keyboard, move to the line with Tab and use the arrow keys.
 - **The list** shows every discussion as one row with the subject, the author, the date, the number of replies and how many articles of it are unread. In the table, a click on "Date" or "Replies" sorts the list by it. A second click turns the order, and a third brings back the usual one. The arrow in front of a row opens the discussion and shows its replies indented below it.
-- **Above the list** are the buttons of the group as icons, and "Sort by" for the order of the list. Point at an icon to see what it does.
+- **Above the list,** next to the name of the group, are the menu for the order of the list and the buttons of the group as icons. Point at an icon to see what it does.
 - **Unread articles are bold**, with a dot. A discussion is bold while it has an unread article.
 - **A click on a row shows its article** and marks it as read. Reply, "Mark as unread", "Ignore author", "Mark thread as read" and "Ignore thread" are there, as on the page of a discussion.
 - **With the keyboard:** the arrow keys up and down show the next and the previous article, the arrow right opens a discussion and the arrow left closes it. The keys of "Reading with the keyboard" work too: `N` shows the next unread article, and `Space` scrolls the article.
@@ -75,6 +75,16 @@ The search field is at the top of every page of a group. Type one or more words 
 - There are no other operators. Signs such as `*`, `-` or `AND` are searched as text.
 - The best matches come first; a word in the subject counts more than one in the text. A result opens its discussion at the article that was found.
 - Authors, discussions and subject words you ignore are left out.
+
+## Posting to several groups
+
+A new discussion goes to the group you write it in, and a reply to the groups of the article you answer. The editor shows these groups in the field "Newsgroup" above the subject, and you can change them.
+
+- **Remove a group** with the button next to its name. When an article went to many groups and your reply concerns only one, remove the others.
+- **Add a group** by typing a part of its name in the field and choosing one of the suggestions. Only groups of your server that take posts are offered.
+- **"Follow-ups to"** appears with more than one group. Choose the group where the replies to your post should go, so the discussion stays in one place.
+- **Keep the list short.** Many servers and readers treat a post to many groups as spam. Wardroom warns from four groups on and sends to ten at most.
+- **If you remove the group you are in,** your post does not appear there. Wardroom shows it in another group of the post that you subscribe to, and tells you where it went.
 
 ## Ignoring
 

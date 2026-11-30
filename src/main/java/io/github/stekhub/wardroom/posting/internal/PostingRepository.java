@@ -9,6 +9,8 @@ import io.github.stekhub.wardroom.articles.AuthorKey;
 import io.github.stekhub.wardroom.ignoring.SubjectWords;
 import io.github.stekhub.wardroom.posting.internal.ArticleComposer.Composed;
 import io.github.stekhub.wardroom.posting.internal.PostingIdentityService.Identity;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
@@ -33,8 +35,20 @@ class PostingRepository {
     record Parent(long articleId, String messageId, boolean stub, String references, String rawHeaders) {
     }
 
-    /** An article that is stored. */
-    record StoredArticle(long articleId, long threadRootId) {
+    /**
+     * An article that is stored.
+     *
+     * @param postedFromGroupId the group it was posted from, or {@code null} when it was not posted with Wardroom
+     */
+    record StoredArticle(long articleId, long threadRootId, Long postedFromGroupId) {
+    }
+
+    /**
+     * A group of the group list of a server.
+     *
+     * @param postingAllowed whether the group accepts articles, moderated or not
+     */
+    record ListedGroup(long groupId, String name, boolean postingAllowed) {
     }
 
     /** @return the identity of the server, with empty fields when none was set; empty when no server has this ID */
@@ -73,11 +87,28 @@ class PostingRepository {
 
     /** @return the stored article with this Message-ID that is no stub, or empty */
     Optional<StoredArticle> findArticle(String messageId) {
-        return database.select(ARTICLE.ID, DSL.coalesce(ARTICLE.THREAD_ROOT_ID, ARTICLE.ID))
+        return database.select(ARTICLE.ID, DSL.coalesce(ARTICLE.THREAD_ROOT_ID, ARTICLE.ID),
+                        ARTICLE.POSTED_FROM_NEWSGROUP_ID)
                 .from(ARTICLE)
                 .where(ARTICLE.MESSAGE_ID.eq(messageId))
                 .and(ARTICLE.IS_STUB.isFalse())
-                .fetchOptional(row -> new StoredArticle(row.value1(), row.value2()));
+                .fetchOptional(row -> new StoredArticle(row.value1(), row.value2(),
+                        row.value3() == null ? null : row.value3().longValue()));
+    }
+
+    /**
+     * @param groupNames names that have the form of a group name
+     * @return those of the names that are in the group list of the server now, by name
+     */
+    Map<String, ListedGroup> findListedGroups(long serverId, Collection<String> groupNames) {
+        return database.select(NEWSGROUP.ID, NEWSGROUP.NAME, NEWSGROUP.POSTING_STATUS)
+                .from(NEWSGROUP)
+                .where(NEWSGROUP.SERVER_ID.eq((int) serverId))
+                .and(NEWSGROUP.NAME.in(groupNames))
+                // A group the server no longer lists keeps its row (data model).
+                .and(NEWSGROUP.REMOVED_AT.isNull())
+                .fetchMap(NEWSGROUP.NAME, row -> new ListedGroup(row.value1(), row.value2(),
+                        !POSTING_NOT_ALLOWED.equals(row.value3())));
     }
 
     /**

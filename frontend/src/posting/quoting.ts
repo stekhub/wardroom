@@ -1,6 +1,6 @@
 /**
  * What a reply starts from (spec 009): its subject, the quoted text of the article it answers, and
- * the groups it goes to. Everything here works on text and returns text.
+ * the groups it goes to at first (spec 024). Everything here works on text and returns text.
  */
 import { parseArticleText, unwrapFlowed } from '@/articles/textRules'
 
@@ -11,6 +11,15 @@ const REPLY_PREFIXES = /^(?:\s*(?:re|aw|sv|antw)(?:\[\d+\]|\^\d+)?\s*:)+\s*/i
 const GROUP_NAME = /^[A-Za-z0-9+_-]+(?:\.[A-Za-z0-9+_-]+)*$/
 
 const POSTER = 'poster'
+
+/** A post goes to this many groups at most (spec 024, "Checks"). */
+export const MAX_GROUPS = 10
+
+/** From this many groups on, the editor warns about posts to many groups. */
+export const MANY_GROUPS = 4
+
+/** "Add group" suggests this many groups at most. */
+export const MAX_SUGGESTIONS = 10
 
 /** The subject of a reply: "Re: " and the subject of the parent without its reply prefixes. */
 export function replySubject(parentSubject: string | null | undefined): string {
@@ -80,9 +89,9 @@ function groupNames(value: string | null): string[] {
 }
 
 /**
- * The groups a reply is posted to: those of `Followup-To` of the parent, otherwise those of its
- * `Newsgroups`. The backend decides the same way when it builds the article; this is what the
- * editor shows.
+ * The groups a reply starts with: those of `Followup-To` of the parent, otherwise those of its
+ * `Newsgroups`, and never more than a post can go to. The owner can change them in the editor;
+ * the backend checks what it is sent.
  *
  * @param ownGroup the group the reply is written in, used when the parent names no valid group
  */
@@ -90,7 +99,18 @@ export function targetGroups(rawHeaders: string, ownGroup: string): string[] {
   const ofFollowupTo = groupNames(headerValue(rawHeaders, 'Followup-To'))
   const groups =
     ofFollowupTo.length > 0 ? ofFollowupTo : groupNames(headerValue(rawHeaders, 'Newsgroups'))
-  return groups.length > 0 ? groups : [ownGroup]
+  return groups.length > 0 ? groups.slice(0, MAX_GROUPS) : [ownGroup]
+}
+
+/**
+ * Where the replies to a reply go at first (spec 024, "Follow-ups to"): to the group the owner
+ * reads the discussion in, when the reply starts with several groups and this is one of them.
+ *
+ * @param groups   the groups the reply starts with
+ * @param ownGroup the group the reply is written in
+ */
+export function startingFollowupTo(groups: string[], ownGroup: string): string | null {
+  return groups.length > 1 && groups.includes(ownGroup) ? ownGroup : null
 }
 
 /** Whether the author asked for replies by email, with `Followup-To: poster`. */

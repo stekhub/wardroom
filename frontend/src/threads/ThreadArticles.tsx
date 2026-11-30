@@ -17,12 +17,12 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { scrollBehavior, useShortcuts } from '@/keyboard/shortcuts'
 import { cn } from '@/lib/utils'
-import { ArticleEditor } from '@/posting/ArticleEditor'
-import type { PostedArticle } from '@/posting/postingState'
+import { ArticleEditor, type PostedHere } from '@/posting/ArticleEditor'
 import {
   quotedReply,
   repliesByEmailOnly,
   replySubject,
+  startingFollowupTo,
   targetGroups,
   textToQuote,
 } from '@/posting/quoting'
@@ -95,7 +95,7 @@ export interface ReplyContext {
   allowed: boolean
   moderated: boolean
   /** Called after a reply was sent. */
-  onPosted: (posted: PostedArticle) => void
+  onPosted: (posted: PostedHere) => void
 }
 
 interface ThreadArticlesProps {
@@ -691,6 +691,9 @@ function ArticleBody({
     }
   }, [replyRequested, canReply, onReplyRequestHandled])
 
+  // The groups a reply starts with; the owner can change them in the editor (spec 024).
+  const startingGroups = targetGroups(rawHeaders, replies.groupName)
+
   return (
     <div
       className={cn(
@@ -729,7 +732,9 @@ function ArticleBody({
             parentId={article.id}
             initialSubject={replySubject(article.subject)}
             initialBody={quotedReply(author, quotedText)}
-            targetGroups={targetGroups(rawHeaders, replies.groupName)}
+            groupName={replies.groupName}
+            initialGroups={startingGroups}
+            initialFollowupTo={startingFollowupTo(startingGroups, replies.groupName)}
             moderated={replies.moderated}
             onPosted={(posted) => {
               onReplying(null)

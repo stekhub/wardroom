@@ -1,4 +1,12 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  type BoundFunctions,
+  fireEvent,
+  type queries,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { expect, test } from 'vitest'
@@ -7,6 +15,7 @@ import type { components } from '@/api/schema'
 import {
   backendLoggedIn,
   problem,
+  testGroup,
   testSubscription,
   testThreadArticle,
   testThreadPage,
@@ -16,6 +25,8 @@ import { server } from '@/test/server'
 type PostingIdentity = components['schemas']['PostingIdentity']
 type ThreadArticle = components['schemas']['ThreadArticle']
 type Subscription = components['schemas']['Subscription']
+type Group = components['schemas']['Group']
+type ArticleDraft = components['schemas']['ArticleDraft']
 
 const JANE: PostingIdentity = { name: 'Jane Doe', email: 'jane@example.org', signature: null }
 const MESSAGE_ID = '<abcdefghijklmnopqrst@example.org>'
@@ -32,11 +43,17 @@ interface Start {
   /** The text and the headers of every article of the thread. */
   body?: string
   rawHeaders?: string
+  /** Further subscribed groups, besides group 5. */
+  alsoSubscribed?: Subscription[]
+  /** The group list of the server, which the field "Newsgroup" searches. */
+  groupList?: Group[]
 }
 
 /**
  * A backend with the subscribed group 5 on server 1, a thread whose articles all have the same
- * text, and a posting identity. A post is accepted and gets the article ID 90.
+ * text, and a posting identity. A post is accepted. It is stored as the backend does it (spec 024):
+ * as article 90 with group 5 when it goes there, otherwise as article 91 with the first subscribed
+ * group it goes to, otherwise not at all.
  */
 function backendForPosting(start: Start = {}) {
   backendLoggedIn()
@@ -44,15 +61,31 @@ function backendForPosting(start: Start = {}) {
     identity: start.identity ?? JANE,
     articles: start.articles ?? [testThreadArticle(31, null, 0)],
     storedIdentities: [] as unknown[],
-    drafts: [] as unknown[],
+    drafts: [] as ArticleDraft[],
     threadRequests: 0,
+    groupSearches: [] as string[],
   }
+  const subscriptions = [
+    testSubscription(5, 'example.talk', { postingStatus: start.postingStatus ?? 'ALLOWED' }),
+    ...(start.alsoSubscribed ?? []),
+  ]
   server.use(
-    http.get('/api/subscriptions', () =>
-      HttpResponse.json([
-        testSubscription(5, 'example.talk', { postingStatus: start.postingStatus ?? 'ALLOWED' }),
-      ]),
-    ),
+    http.get('/api/subscriptions', () => HttpResponse.json(subscriptions)),
+    http.get('/api/servers/:serverId/groups', ({ request }) => {
+      const parameters = new URL(request.url).searchParams
+      const query = parameters.get('q') ?? ''
+      state.groupSearches.push(query)
+      const items = (start.groupList ?? [])
+        .filter((group) => group.name.includes(query))
+        .slice(0, Number(parameters.get('size')))
+      return HttpResponse.json({
+        items,
+        page: 0,
+        size: Number(parameters.get('size')),
+        total: items.length,
+        activityKnown: false,
+      })
+    }),
     http.get('/api/groups/:groupId/threads', () => HttpResponse.json(testThreadPage([]))),
     http.get('/api/groups/:groupId/threads/:articleId', () => {
       state.threadRequests++
@@ -83,14 +116,40 @@ function backendForPosting(start: Start = {}) {
       return HttpResponse.json(identity)
     }),
     http.post('/api/groups/:groupId/articles', async ({ request }) => {
-      state.drafts.push(await request.json())
-      return HttpResponse.json(
-        { articleId: 90, rootId: 31, messageId: MESSAGE_ID },
-        { status: 201 },
-      )
+      const draft = (await request.json()) as ArticleDraft
+      state.drafts.push(draft)
+      return HttpResponse.json(posted(draft, subscriptions), { status: 201 })
     }),
   )
   return state
+}
+
+/** What the backend answers to a post it accepted. */
+function posted(draft: ArticleDraft, subscriptions: Subscription[]) {
+  const newsgroups = draft.newsgroups ?? []
+  if (newsgroups.includes('example.talk')) {
+    return { articleId: 90, rootId: 31, messageId: MESSAGE_ID, storedInGroupId: 5 }
+  }
+  const subscribedName = newsgroups.find((name) =>
+    subscriptions.some((subscription) => subscription.name === name),
+  )
+  const stored = subscriptions.find((subscription) => subscription.name === subscribedName)
+  return stored === undefined
+    ? { articleId: null, rootId: null, messageId: MESSAGE_ID, storedInGroupId: null }
+    : { articleId: 91, rootId: 91, messageId: MESSAGE_ID, storedInGroupId: stored.groupId }
+}
+
+/** The groups in the field "Newsgroup" of an editor. */
+function groupsOf(editor: BoundFunctions<typeof queries>) {
+  return within(editor.getByRole('list', { name: 'Chosen newsgroups' }))
+    .getAllByRole('listitem')
+    .map((item) => item.textContent)
+}
+
+/** Adds a group in the field "Newsgroup": types, waits for the suggestion and chooses it. */
+async function addGroup(editor: BoundFunctions<typeof queries>, typed: string, name: string) {
+  await userEvent.type(editor.getByRole('combobox', { name: 'Newsgroup' }), typed)
+  await userEvent.click(await editor.findByRole('option', { name }))
 }
 
 /** The answer of a server that did not take the article. */
@@ -204,6 +263,8 @@ test('a new discussion is sent from its own page and leads to its thread', async
   expect(backend.drafts).toEqual([
     {
       parentId: null,
+      newsgroups: ['example.talk'],
+      followupTo: null,
       subject: 'Hello 🙂',
       body: 'First\nSecond',
       includeSignature: false,
@@ -240,9 +301,7 @@ test('a moderated group says that the post goes to the moderator', async () => {
 // Replies
 
 test('a reply starts with the quoted text of the article, without its signature', async () => {
-  const backend = backendForPosting({
-    rawHeaders: 'Newsgroups: example.talk,example.other\r\nFollowup-To: example.followup\r\n',
-  })
+  const backend = backendForPosting()
   openAt('/groups/5/threads/31')
 
   const editor = await openReply()
@@ -251,8 +310,7 @@ test('a reply starts with the quoted text of the article, without its signature'
   expect(editor.getByRole('textbox', { name: 'Text' })).toHaveValue(
     'Ada Lovelace wrote:\n> First line\n> Second line\n\n',
   )
-  // The reply goes where the author asked for it.
-  expect(editor.getByText('example.followup')).toBeVisible()
+  expect(groupsOf(editor)).toEqual(['example.talk'])
   // No signature is set, so there is nothing to leave out.
   expect(editor.queryByRole('checkbox')).not.toBeInTheDocument()
 
@@ -264,6 +322,8 @@ test('a reply starts with the quoted text of the article, without its signature'
   expect(backend.drafts).toEqual([
     {
       parentId: 31,
+      newsgroups: ['example.talk'],
+      followupTo: null,
       subject: 'Re: Hello',
       body: 'Ada Lovelace wrote:\n> First line\n> Second line\n\nMy answer',
       includeSignature: true,
@@ -379,10 +439,13 @@ test('a post the server does not take shows its message and a hint for each kind
   ]
   server.use(
     http.post('/api/groups/:groupId/articles', async ({ request }) => {
-      backend.drafts.push(await request.json())
+      backend.drafts.push((await request.json()) as ArticleDraft)
       return (
         answers.shift() ??
-        HttpResponse.json({ articleId: 90, rootId: 31, messageId: MESSAGE_ID }, { status: 201 })
+        HttpResponse.json(
+          { articleId: 90, rootId: 31, messageId: MESSAGE_ID, storedInGroupId: 5 },
+          { status: 201 },
+        )
       )
     }),
   )
@@ -416,7 +479,7 @@ test('a post the server does not take shows its message and a hint for each kind
   expect(await screen.findByText('Your post was sent')).toBeVisible()
 
   // The first attempt has no Message-ID; every further one sends the one of the failed attempt.
-  expect(backend.drafts.map((draft) => (draft as { messageId: string | null }).messageId)).toEqual([
+  expect(backend.drafts.map((draft) => draft.messageId)).toEqual([
     null,
     MESSAGE_ID,
     MESSAGE_ID,
@@ -438,5 +501,256 @@ test('a post the backend does not accept says why and offers no second attempt',
   await userEvent.click(editor.getByRole('button', { name: 'Send' }))
 
   expect(await editor.findByText('Set your posting identity before you post.')).toBeVisible()
+  expect(editor.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+})
+
+// The groups of a post (spec 024)
+
+const GROUP_LIST = [
+  testGroup(5, 'example.talk', { subscribed: true }),
+  testGroup(6, 'example.other'),
+  testGroup(7, 'example.moderated', { postingStatus: 'MODERATED' }),
+  testGroup(8, 'example.readonly', { postingStatus: 'NOT_ALLOWED' }),
+  testGroup(9, 'example.third'),
+]
+
+test('a new discussion starts with its group, and a reply with the groups of the article it answers', async () => {
+  backendForPosting({ rawHeaders: 'Newsgroups: example.other, example.talk,not a group\r\n' })
+  const { unmount } = openAt('/groups/5/new')
+  const discussion = within(await screen.findByRole('form', { name: 'New discussion' }))
+
+  expect(groupsOf(discussion)).toEqual(['example.talk'])
+  // One group has nothing to choose for the replies, and cannot be removed.
+  expect(discussion.queryByRole('combobox', { name: 'Follow-ups to' })).not.toBeInTheDocument()
+  expect(discussion.getByRole('button', { name: 'Remove example.talk' })).toBeDisabled()
+  unmount()
+
+  openAt('/groups/5/threads/31')
+  const reply = await openReply()
+
+  expect(groupsOf(reply)).toEqual(['example.other', 'example.talk'])
+  // The replies to a reply to a crosspost stay where the owner reads the discussion.
+  expect(reply.getByRole('combobox', { name: 'Follow-ups to' })).toHaveValue('example.talk')
+  expect(reply.getByText('Replies to your post go to this group only.')).toBeVisible()
+})
+
+test('a reply goes where the author of the article asked for it, and the editor says what that means', async () => {
+  const backend = backendForPosting({
+    rawHeaders: 'Newsgroups: example.talk,example.other\r\nFollowup-To: example.followup\r\n',
+  })
+  openAt('/groups/5/threads/31')
+
+  const editor = await openReply()
+
+  expect(groupsOf(editor)).toEqual(['example.followup'])
+  expect(editor.queryByRole('combobox', { name: 'Follow-ups to' })).not.toBeInTheDocument()
+  expect(
+    editor.getByText(
+      /Your post will not appear in this thread, because it is not sent to example\.talk\./,
+    ),
+  ).toBeVisible()
+  expect(
+    editor.getByText(
+      /You do not read any of these groups, so you will not see your post in Wardroom\./,
+    ),
+  ).toBeVisible()
+
+  await userEvent.type(editor.getByRole('textbox', { name: 'Text' }), 'My answer')
+  await userEvent.click(editor.getByRole('button', { name: 'Send' }))
+
+  // The post was not stored: the toast says where it went, and the editor is closed.
+  expect(await screen.findByText('Sent to example.followup')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Open the thread' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('form', { name: 'Reply' })).not.toBeInTheDocument()
+  expect(backend.drafts[0]).toMatchObject({ newsgroups: ['example.followup'], followupTo: null })
+  // Nothing new is in this thread.
+  expect(backend.threadRequests).toBe(1)
+})
+
+test('a post that is stored with another group leads there with a link in the toast', async () => {
+  backendForPosting({
+    rawHeaders: 'Newsgroups: example.talk\r\nFollowup-To: example.followup\r\n',
+    alsoSubscribed: [testSubscription(6, 'example.followup')],
+  })
+  openAt('/groups/5/threads/31')
+  const editor = await openReply()
+
+  expect(editor.getByText(/Your post will not appear in this thread/)).toBeVisible()
+  expect(editor.queryByText(/You do not read any of these groups/)).not.toBeInTheDocument()
+  await userEvent.click(editor.getByRole('button', { name: 'Send' }))
+
+  expect(await screen.findByText('Sent to example.followup')).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: 'Open the thread' }))
+  await waitFor(() => {
+    expect(window.location.pathname).toBe('/groups/6/threads/91')
+  })
+})
+
+test('a group is added from the suggestions, with the keyboard or the pointer', async () => {
+  const backend = backendForPosting({ groupList: GROUP_LIST })
+  openAt('/groups/5/new')
+  const editor = within(await screen.findByRole('form', { name: 'New discussion' }))
+  const addField = editor.getByRole('combobox', { name: 'Newsgroup' })
+
+  await userEvent.type(addField, 'example')
+
+  // Not the group that is in the list, and not the one that takes no posts.
+  const options = await editor.findAllByRole('option')
+  expect(options.map((option) => option.textContent)).toEqual([
+    'example.other',
+    'example.moderatedModerated',
+    'example.third',
+  ])
+  expect(backend.groupSearches.at(-1)).toBe('example')
+  expect(addField).toHaveAttribute('aria-expanded', 'true')
+  expect(options[0]).toHaveAttribute('aria-selected', 'true')
+
+  await userEvent.keyboard('{ArrowDown}')
+  expect(options[1]).toHaveAttribute('aria-selected', 'true')
+  expect(addField).toHaveAttribute('aria-activedescendant', options[1]?.id)
+  await userEvent.keyboard('{Enter}')
+
+  expect(groupsOf(editor)).toEqual(['example.talk', 'example.moderated'])
+  expect(addField).toHaveValue('')
+  // Enter chose the group and did not send the post.
+  expect(backend.drafts).toEqual([])
+  expect(
+    editor.getByText('Your post is sent to the moderator and appears after approval'),
+  ).toBeVisible()
+
+  await addGroup(editor, 'oth', 'example.other')
+  expect(groupsOf(editor)).toEqual(['example.talk', 'example.moderated', 'example.other'])
+
+  // A name that is not suggested cannot be added.
+  await userEvent.type(addField, 'example.unknown')
+  // The line is in the page all the time; it shows when the search has answered.
+  await waitFor(() => {
+    expect(editor.getByText('No group found that you can add')).toBeVisible()
+  })
+  await userEvent.keyboard('{Enter}')
+  expect(groupsOf(editor)).toHaveLength(3)
+  expect(backend.drafts).toEqual([])
+
+  // In the empty field, Backspace takes the last group away, but never the only one.
+  await userEvent.clear(addField)
+  await userEvent.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}')
+  expect(groupsOf(editor)).toEqual(['example.talk'])
+})
+
+test('"Follow-ups to" is offered from two groups on and goes back to "None" when its group is removed', async () => {
+  const backend = backendForPosting({ groupList: GROUP_LIST })
+  openAt('/groups/5/new')
+  const editor = within(await screen.findByRole('form', { name: 'New discussion' }))
+
+  await addGroup(editor, 'oth', 'example.other')
+
+  // A new discussion starts without a group for the replies.
+  const followups = editor.getByRole('combobox', { name: 'Follow-ups to' })
+  expect(followups).toHaveValue('')
+  expect(
+    within(followups)
+      .getAllByRole('option')
+      .map((option) => option.textContent),
+  ).toEqual(['None', 'example.talk', 'example.other'])
+  await userEvent.selectOptions(followups, 'example.other')
+  await addGroup(editor, 'thi', 'example.third')
+  expect(editor.getByRole('combobox', { name: 'Follow-ups to' })).toHaveValue('example.other')
+
+  await userEvent.click(editor.getByRole('button', { name: 'Remove example.other' }))
+
+  expect(groupsOf(editor)).toEqual(['example.talk', 'example.third'])
+  expect(editor.getByRole('combobox', { name: 'Follow-ups to' })).toHaveValue('')
+
+  await userEvent.selectOptions(
+    editor.getByRole('combobox', { name: 'Follow-ups to' }),
+    'example.third',
+  )
+  await userEvent.type(editor.getByRole('textbox', { name: 'Subject' }), 'Hello')
+  await userEvent.type(editor.getByRole('textbox', { name: 'Text' }), 'Text')
+  await userEvent.click(editor.getByRole('button', { name: 'Send' }))
+
+  await waitFor(() => {
+    expect(backend.drafts).toHaveLength(1)
+  })
+  expect(backend.drafts[0]).toMatchObject({
+    newsgroups: ['example.talk', 'example.third'],
+    followupTo: 'example.third',
+  })
+})
+
+test('the group the editor was opened in can be removed, and the last group cannot', async () => {
+  backendForPosting({ groupList: GROUP_LIST })
+  openAt('/groups/5/new')
+  const editor = within(await screen.findByRole('form', { name: 'New discussion' }))
+  await addGroup(editor, 'oth', 'example.other')
+
+  await userEvent.click(editor.getByRole('button', { name: 'Remove example.talk' }))
+
+  expect(groupsOf(editor)).toEqual(['example.other'])
+  expect(editor.getByRole('button', { name: 'Remove example.other' })).toBeDisabled()
+  expect(editor.queryByRole('combobox', { name: 'Follow-ups to' })).not.toBeInTheDocument()
+  expect(
+    editor.getByText(
+      /Your post will not appear in this group, because it is not sent to example\.talk\./,
+    ),
+  ).toBeVisible()
+  expect(editor.getByText(/You do not read any of these groups/)).toBeVisible()
+})
+
+test('four groups show a warning, and ten are the most a post can go to', async () => {
+  const names = Array.from({ length: 12 }, (_, index) => `example.group${String(index + 1)}`)
+  backendForPosting({ rawHeaders: `Newsgroups: ${names.slice(0, 3).join(',')}\r\n` })
+  const { unmount } = openAt('/groups/5/threads/31')
+  const three = await openReply()
+  expect(
+    three.queryByText(/Posts to many groups are often treated as spam/),
+  ).not.toBeInTheDocument()
+  unmount()
+
+  backendForPosting({ rawHeaders: `Newsgroups: ${names.slice(0, 4).join(',')}\r\n` })
+  const fourGroups = openAt('/groups/5/threads/31')
+  const four = await openReply()
+  expect(
+    four.getByText(
+      'Posts to many groups are often treated as spam. Remove the groups your post does not concern.',
+    ),
+  ).toBeVisible()
+  // Sending is still possible.
+  expect(four.getByRole('button', { name: 'Send' })).toBeEnabled()
+  expect(four.getByRole('combobox', { name: 'Newsgroup' })).toBeEnabled()
+  fourGroups.unmount()
+
+  // An article that went to more groups than a post can go to.
+  backendForPosting({ rawHeaders: `Newsgroups: ${names.join(',')}\r\n` })
+  openAt('/groups/5/threads/31')
+  const many = await openReply()
+  expect(groupsOf(many)).toEqual(names.slice(0, 10))
+  expect(many.getByRole('combobox', { name: 'Newsgroup' })).toBeDisabled()
+  expect(many.getByText('A post can go to at most 10 groups.')).toBeVisible()
+
+  await userEvent.click(many.getByRole('button', { name: 'Remove example.group1' }))
+  expect(many.getByRole('combobox', { name: 'Newsgroup' })).toBeEnabled()
+})
+
+test('a group the backend refuses is named at the list of groups', async () => {
+  backendForPosting()
+  server.use(
+    http.post('/api/groups/:groupId/articles', () =>
+      HttpResponse.json(
+        {
+          status: 400,
+          detail: 'Invalid',
+          errors: [{ field: 'newsgroups', message: 'The server has no group example.gone.' }],
+        },
+        { status: 400, headers: { 'Content-Type': 'application/problem+json' } },
+      ),
+    ),
+  )
+  openAt('/groups/5/threads/31')
+  const editor = await openReply()
+
+  await userEvent.click(editor.getByRole('button', { name: 'Send' }))
+
+  expect(await editor.findByText('The server has no group example.gone.')).toBeVisible()
   expect(editor.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
 })

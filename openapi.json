@@ -54,6 +54,10 @@
             "description" : "The text, with the quoted lines of a reply",
             "type" : [ "string", "null" ]
           },
+          "followupTo" : {
+            "description" : "The one of the groups replies are to go to, sent as Followup-To; null for none",
+            "type" : [ "string", "null" ]
+          },
           "includeSignature" : {
             "description" : "Whether the signature of the identity is appended; true when absent",
             "type" : [ "boolean", "null" ]
@@ -61,6 +65,13 @@
           "messageId" : {
             "description" : "Null at the first attempt; afterwards the messageId of the failed attempt, so that trying again cannot create a second article",
             "type" : [ "string", "null" ]
+          },
+          "newsgroups" : {
+            "description" : "The names of the groups the article is posted to, in their order: 1 to 10 groups of the group list of the server that allow posting or are moderated, none twice",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "parentId" : {
             "description" : "The article that is answered; null for a new discussion",
@@ -399,19 +410,25 @@
       "PostedArticle" : {
         "properties" : {
           "articleId" : {
+            "description" : "The stored article; null when it was not stored",
             "format" : "int64",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           },
           "messageId" : {
             "type" : "string"
           },
           "rootId" : {
-            "description" : "The root of the thread the article is in",
+            "description" : "The root of the thread the article is in; null when it was not stored",
             "format" : "int64",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
+          },
+          "storedInGroupId" : {
+            "description" : "The subscribed group the article is stored with: the group of the request when the article went there, otherwise the first subscribed group it went to; null when it went to no subscribed group and was not stored",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
           }
         },
-        "required" : [ "articleId", "messageId", "rootId" ],
+        "required" : [ "messageId" ],
         "type" : "object"
       },
       "PostingIdentity" : {
@@ -1768,7 +1785,7 @@
                 }
               }
             },
-            "description" : "The server accepted the article; it is stored"
+            "description" : "The server accepted the article. It is stored when it went to a subscribed group"
           },
           "400" : {
             "content" : {
@@ -1778,7 +1795,7 @@
                 }
               }
             },
-            "description" : "The subject or the text is missing, the article is larger than 64 KB, or the messageId is not one of Wardroom"
+            "description" : "The subject or the text is missing, the article is larger than 64 KB, the messageId is not one of Wardroom, or the groups break a rule"
           },
           "404" : {
             "content" : {

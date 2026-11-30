@@ -29,7 +29,7 @@ The order in which the MVP is built, and the status of each step. Each step is o
 | 21 | Accessibility and mobile fixes | Spec 015, 022, 023; UI concept | Done |
 | 22 | Full-text search | Spec 016 | Done |
 | 23 | Classic view | Spec 019; spec 008 | Done |
-| 24 | Choosing the groups of a post | Spec 024; spec 009 | Not started |
+| 24 | Choosing the groups of a post | Spec 024; spec 009 | In review |
 | 25 | Release 1.0 | Spec 025; ADR 0004; CONTRIBUTING | Not started |
 | 26 | Windows app (after 1.0) | Spec 026; ADR 0036, 0037 | Not started |
 | 27 | Installable web app (after 1.0) | Spec 017 | Not started |
@@ -350,6 +350,30 @@ Decided by the owner on 2026-11-26:
 
 Progress notes, deviations and findings, newest first.
 
+**Step 24, choosing the groups of a post (2026-11-30)**
+
+Built:
+
+- The editor of a new discussion and of a reply shows the groups of the post in one field "Newsgroup" above the subject, as the owner decided after trying a first version with a list and a separate field. A group is removed with its button and added by typing, which suggests groups of the server that take posts. With more than one group, "Follow-ups to" sets `Followup-To`.
+- A warning from 4 groups on, at most 10 groups, and notes when the post does not go to the current group or to no subscribed group.
+- The draft has `newsgroups` and `followupTo`. The backend checks them against the group list of the server and no longer computes the groups of a reply.
+- The post is stored with the current group when it goes there, otherwise with the first subscribed group of the list, otherwise not at all; the answer has `storedInGroupId`. Every subscribed group of the post is synchronized.
+- The version is `0.12.0-SNAPSHOT`.
+- Also in this step, asked for by the owner: in the classic view, "Sort by" is in the header of the group next to its name (spec 019).
+
+Decisions: spec 024 was followed where it differs from the last point of the step above, which says the post is stored with the group it was written in. The 3 points of the owner and the 13 points of the AI assistant, open to a veto, are under "Changes" in spec 024.
+
+Findings:
+
+- `synchronizeSoon` does nothing in the integration tests, where automatic synchronization is off. The test that every subscribed group is synchronized is a class of its own, `PostingSynchronizationTest`, with the synchronization switched on.
+- Frontend tests failed by chance: the first test of a file that opens a group draws the application for the first time, which took 1.4 to 2 seconds, and a test waited one second for something to appear. The test setup now lets a test wait 4 seconds.
+
+Checks:
+
+- `mvnw verify` passes with 775 backend tests and 374 frontend tests; 5 backend tests and 10 frontend tests are new.
+- Tried by hand with the built jar on a scratch instance at 1280 pixels: the list of groups, the suggestions with the keyboard, "Follow-ups to", removing the current group and its note.
+- Not tried by hand: sending a post, because the scratch instance has no server to post to (covered by the tests with the mock server); the toast after a post that went elsewhere; a narrow screen; a screen reader.
+
 **Release 0.11.0 (2026-11-30)**
 
 - The owner asked for the release of 0.11.0 on 2026-11-30, after step 23. It has the steps 22 and 23: the full-text search and the classic view, with the lower memory limit of the image and two more groups ignored by default.
@@ -397,6 +421,15 @@ Verified:
 - Measured and left out, because they save 0 to 1 MB: fewer Tomcat threads, virtual threads, a smaller thread stack, lazy initialization. The development tools, the API documentation and its libraries are in the jar or the build but load no classes in production.
 - Left to the owner of an installation: `-XX:TieredStopAtLevel=1` saved 27 MB in the measurement and makes heavy work slower; `MALLOC_ARENA_MAX=2` was not measured.
 - Not tried: the new limit with a real server and large groups. The expected use of about 300 MB is an estimate.
+
+**Quick compiler and fewer memory pools in the image (2026-11-30)**
+
+- The image sets `MALLOC_ARENA_MAX=2` and adds `-XX:TieredStopAtLevel=1` to the default of `JAVA_OPTS`. Decided by the owner, after the container still held about 470 MB on a real installation with the limit of 160 MB.
+- Measured with the image of this branch and a public read-only server, through setup, the group list, the synchronization of six busy groups and 60 opened threads: about 535 MB with the old settings, about 420 MB with `MALLOC_ARENA_MAX=2`, and about 295 MB with both. The heap was fully committed from the start in every variant, because Java's initial heap is a share of the machine's memory and was above the limit.
+- Speed, measured twice for each variant: no difference in start, synchronization, opening threads, thread pages (median 18 ms) or the group search (median 9 ms). With the quick compiler, start and synchronization took about half the CPU time.
+- Measured and left out: a smaller initial heap (`-Xms16m`) and 20 Tomcat threads; neither saved memory.
+- Not measured: the group list of a full server and long CPU-heavy work, such as an import, which the quick compiler may make somewhat slower. The owner of an installation can set `JAVA_OPTS` without it.
+- The figures of the user guide are not updated yet; decided by the owner.
 
 **Step 22, full-text search (2026-11-27)**
 

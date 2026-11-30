@@ -17,7 +17,7 @@ class ArticleComposerTest {
     @Test
     void anArticleHasTheHeadersOfTheSpecificationAndAFlowedBody() {
         Composed composed = ArticleComposer.compose(new Parts("Jane Doe", "jane@example.org",
-                List.of("example.talk", "example.other"), "Records vs. Lombok", "<abc@example.org>", SENT,
+                List.of("example.talk", "example.other"), null, "Records vs. Lombok", "<abc@example.org>", SENT,
                 "<a@example.org> <b@example.org>", "Hello\n.dot\n-- \nJane", "1.2.3"));
 
         assertThat(composed.text()).isEqualTo("""
@@ -115,20 +115,27 @@ class ArticleComposerTest {
     }
 
     @Test
-    void aReplyGoesToTheGroupsOfFollowupToOtherwiseToThoseOfNewsgroups() {
-        assertThat(ArticleComposer.targetGroups("example.followup", "example.talk,example.other"))
-                .containsExactly("example.followup");
-        assertThat(ArticleComposer.targetGroups(null, " example.talk , example.other,example.talk"))
-                .containsExactly("example.talk", "example.other");
-        assertThat(ArticleComposer.targetGroups("", "example.talk")).containsExactly("example.talk");
+    void followupToIsWrittenAfterTheGroupsAndLeftOutWithoutAGroup() {
+        Composed withFollowupTo = ArticleComposer.compose(new Parts("Jane Doe", "jane@example.org",
+                List.of("example.other", "example.talk"), "example.talk", "Hello", "<abc@example.org>", SENT, null,
+                "Text", "1.2.3"));
+
+        // The groups keep the order of the list.
+        assertThat(withFollowupTo.headers())
+                .contains("Newsgroups: example.other,example.talk\r\nFollowup-To: example.talk\r\n");
+        assertThat(ArticleComposer.compose(parts("Jane Doe", "Hello", null)).headers())
+                .doesNotContain("Followup-To");
     }
 
     @Test
-    void entriesThatAreNoGroupNamesAreDropped() {
-        assertThat(ArticleComposer.targetGroups(null,
-                "example.talk,bad name,example..double,.leading,example.ok+plus,x\r\nBcc: y,,"))
-                .containsExactly("example.talk", "example.ok+plus");
-        assertThat(ArticleComposer.targetGroups("not valid!", null)).isEmpty();
+    void onlyWhatHasTheFormOfAGroupNameIsOne() {
+        assertThat(ArticleComposer.isGroupName("example.talk")).isTrue();
+        assertThat(ArticleComposer.isGroupName("example.ok+plus")).isTrue();
+        for (String notAGroupName : List.of("bad name", "example..double", ".leading", "trailing.", "",
+                "x\r\nBcc: y", "example.talk,example.other", "poster", "Poster")) {
+            assertThat(ArticleComposer.isGroupName(notAGroupName)).as(notAGroupName).isFalse();
+        }
+        assertThat(ArticleComposer.isGroupName(null)).isFalse();
     }
 
     @Test
@@ -162,7 +169,7 @@ class ArticleComposerTest {
     }
 
     private static Parts parts(String name, String subject, String references) {
-        return new Parts(name, "jane@example.org", List.of("example.talk"), subject, "<abc@example.org>", SENT,
-                references, "Text", "1.2.3");
+        return new Parts(name, "jane@example.org", List.of("example.talk"), null, subject, "<abc@example.org>",
+                SENT, references, "Text", "1.2.3");
     }
 }

@@ -136,3 +136,27 @@ None.
 1. `newsgroups` and `followupTo` in the draft, their checks and the headers; the choice of the stored group; update `openapi.json`.
 2. Frontend: the list of groups with "Add group" and its suggestions, "Follow-ups to", warnings and notes, the toast after sending.
 3. Update spec 009 and the user guide.
+
+## Changes
+
+**2026-11-30, decided by the owner** after trying the editor. These points replace decision 2 and the fields "Groups" and "Add group" under "The list of groups":
+
+1. **One field "Newsgroup"** above the subject holds the groups of the post, each with its remove button, and takes what the owner types.
+2. **Typing searches at once** and shows the suggestions below the field; the owner chooses one. The rules of the suggestions stay.
+3. Added by the AI assistant, open to a veto: **Backspace in the empty field removes the last group,** but never the only one. At 10 groups nothing can be typed, and a line below the field says why.
+
+**2026-11-30, during implementation, by the AI assistant and open to a veto:**
+
+1. **The starting list of a reply is computed in the frontend,** from the headers of the parent, which it has with the content of the article. `ArticleComposer.targetGroups` is removed: with the backend only checking the list, nothing called it any more. The rule is the same as before and is tested in the frontend.
+2. **A reply starts with at most 10 groups.** A parent that went to more starts with its first 10, so the list can be sent.
+3. **The first suggestion is the chosen one,** so Enter adds it without an arrow key. Enter in the field never sends the post.
+4. **For a new discussion the note says "in this group"** in place of "in this thread": "Your post will not appear in this group, because it is not sent to {current group}."
+5. **The note about the moderator knows only some groups as moderated:** the group the editor was opened in, and the groups added from the suggestions. Of the other groups a reply starts with, the editor does not know it.
+6. **A group that the server no longer lists** is refused like an unknown one.
+7. **A name that is no group name is refused without repeating it:** "One of the groups is not a group name."
+8. **With the current group in the list and no posting allowed in it,** the answer stays `409` as in spec 009. The `400` is for the other groups of the list.
+9. **The answer to a post that was stored before,** after a retry whose first answer was lost, names the group it was stored with then.
+10. **Changed groups count as a changed draft:** leaving the editor asks "Discard draft?".
+11. **The toast of a post that went elsewhere** says "Sent to {groups}" and has the button "Open the thread" when the post was stored. It stays for 10 seconds.
+12. **The page for a new discussion goes back to the group** when the post was not stored with it.
+13. **The suggestions are asked for a quarter of a second after the last key.** When the search finds nothing that can be added, the list says "No group found that you can add".

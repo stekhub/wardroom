@@ -34,11 +34,15 @@ COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/wardroom-entrypoint
 # JAVA_OPTS: without a limit, Java lets its memory grow to a quarter of the memory of the machine and rarely
 # gives it back. Wardroom works in small parts, so 160 MB are enough; the serial collector needs the least
 # memory itself. With the two ratios Java gives heap back to the system after a large piece of work, instead of
-# keeping up to 70 percent of it free. The Compose file can set another value.
+# keeping up to 70 percent of it free. TieredStopAtLevel=1 uses only the quick compiler: the optimizing one
+# needs more than 100 MB besides and much CPU, and Wardroom's work is too light to gain from it.
+# MALLOC_ARENA_MAX: the C library gives threads up to eight memory pools per processor core, which keep freed
+# memory; two pools save about 100 MB. The Compose file can set other values.
 ENV PUID=1000 \
     PGID=1000 \
     TZ=Etc/UTC \
-    JAVA_OPTS="-Xmx160m -XX:+UseSerialGC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30"
+    MALLOC_ARENA_MAX=2 \
+    JAVA_OPTS="-Xmx160m -XX:+UseSerialGC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:TieredStopAtLevel=1"
 
 EXPOSE 8119
 VOLUME /config

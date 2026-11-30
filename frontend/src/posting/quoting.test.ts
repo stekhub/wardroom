@@ -6,6 +6,7 @@ import {
   repliesByEmailOnly,
   replySubject,
   signatureLines,
+  startingFollowupTo,
   targetGroups,
   textToQuote,
 } from '@/posting/quoting'
@@ -63,6 +64,18 @@ test('entries that are no group names are dropped, and without any the own group
   ])
   expect(targetGroups('Newsgroups: not valid!', 'example.own')).toEqual(['example.own'])
   expect(targetGroups('', 'example.own')).toEqual(['example.own'])
+})
+
+test('a reply starts with ten groups at most', () => {
+  const names = Array.from({ length: 12 }, (_, index) => `example.group${String(index + 1)}`)
+
+  expect(targetGroups(`Newsgroups: ${names.join(',')}`, 'own')).toEqual(names.slice(0, 10))
+})
+
+test('the replies to a reply to several groups go to the own group, when it is one of them', () => {
+  expect(startingFollowupTo(['example.other', 'example.talk'], 'example.talk')).toBe('example.talk')
+  expect(startingFollowupTo(['example.other', 'example.third'], 'example.talk')).toBeNull()
+  expect(startingFollowupTo(['example.talk'], 'example.talk')).toBeNull()
 })
 
 test('Followup-To: poster asks for replies by email', () => {
