@@ -26,7 +26,7 @@ A server can offer tens of thousands of groups, and many of them went quiet long
 
 - **Threaded discussions:** articles are grouped into threads and shown as a conversation.
 - **Subscriptions:** search the groups your server offers, subscribe to the ones you like and see unread counts.
-- **Posting:** start new threads and reply to articles.
+- **Posting:** start new threads and reply to articles, in one group or in several.
 - **Local cache:** synchronized articles are stored locally, so reading is fast.
 - **Search:** find words and phrases in the articles Wardroom has stored, in one group or in all.
 - **Classic view:** read a group as a compact list of subjects with a reading pane, on the right or at the bottom.

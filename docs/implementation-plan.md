@@ -29,7 +29,7 @@ The order in which the MVP is built, and the status of each step. Each step is o
 | 21 | Accessibility and mobile fixes | Spec 015, 022, 023; UI concept | Done |
 | 22 | Full-text search | Spec 016 | Done |
 | 23 | Classic view | Spec 019; spec 008 | Done |
-| 24 | Choosing the groups of a post | Spec 024; spec 009 | In review |
+| 24 | Choosing the groups of a post | Spec 024; spec 009 | Done |
 | 25 | Release 1.0 | Spec 025; ADR 0004; CONTRIBUTING | Not started |
 | 26 | Windows app (after 1.0) | Spec 026; ADR 0036, 0037 | Not started |
 | 27 | Installable web app (after 1.0) | Spec 017 | Not started |
@@ -349,6 +349,12 @@ Decided by the owner on 2026-11-26:
 ## Notes
 
 Progress notes, deviations and findings, newest first.
+
+**Release 0.12.0 (2026-11-30)**
+
+- The owner asked for the release of 0.12.0 on 2026-11-30, after step 24. It has step 24: choosing the groups of a post, with the sort menu in the header of the classic view and the lower memory use of the image.
+- The version in `pom.xml` is `0.12.0` for the release; the tag `v0.12.0` goes on the merge commit (`CONTRIBUTING.md`).
+- Added by the AI assistant, open to a veto: the README says that a post can go to several groups.
 
 **Step 24, choosing the groups of a post (2026-11-30)**
 
