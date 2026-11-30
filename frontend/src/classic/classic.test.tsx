@@ -543,7 +543,11 @@ test('the sort order is a menu in the classic view', async () => {
   await tree()
   expect(screen.queryByRole('navigation', { name: 'Sort order' })).not.toBeInTheDocument()
 
-  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sort by' }), 'Newest')
+  // It stands in the header of the group, next to its name, not above the list.
+  const menu = screen.getByRole('combobox', { name: 'Sort by' })
+  expect(screen.getByRole('heading', { level: 1 }).closest('header')).toContainElement(menu)
+  expect(screen.getByRole('region', { name: 'Discussions' })).not.toContainElement(menu)
+  await userEvent.selectOptions(menu, 'Newest')
 
   await waitFor(() => {
     expect(window.location.search).toBe('?sort=newest')

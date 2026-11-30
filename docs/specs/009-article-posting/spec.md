@@ -42,10 +42,10 @@ The posting identity, writing new discussions and replies, quoting, the generate
 
 **Target groups**
 
-- A new discussion is posted to the current group only. Posting one article to several groups is not part of the MVP.
-- A reply is posted to the groups in the parent's `Followup-To`, otherwise in its `Newsgroups`. They are shown in the editor and cannot be edited.
+- A new discussion starts with the current group. A reply starts with the groups in the parent's `Followup-To`, otherwise in its `Newsgroups`.
+- The owner can change the groups in the editor and say where follow-ups go ([spec 024](../024-groups-of-a-post/spec.md)).
 - If the parent has `Followup-To: poster`, its author asked for replies by email. Replying is disabled with that explanation; email is not part of Wardroom.
-- In groups that do not allow posting ([spec 003](../003-newsgroup-discovery/spec.md)), "New discussion" and "Reply" are hidden; the group's badge explains why. In moderated groups the editor shows "Your post is sent to the moderator and appears after approval".
+- In groups that do not allow posting ([spec 003](../003-newsgroup-discovery/spec.md)), "New discussion" and "Reply" are hidden; the group's badge explains why. With a moderated group among the groups of the post, the editor shows "Your post is sent to the moderator and appears after approval".
 
 **Checks before sending**
 
@@ -77,7 +77,7 @@ The posting identity, writing new discussions and replies, quoting, the generate
 
 **The owner's post**
 
-- After a successful `POST`, the article is stored at once with its headers and body, threaded under its parent and marked read. The group is then synchronized immediately.
+- After a successful `POST`, the article is stored at once with its headers and body, threaded under its parent and marked read. The group is then synchronized immediately. A post that does not go to the current group is stored with another subscribed group, or not at all ([spec 024](../024-groups-of-a-post/spec.md)).
 - Until the server lists the article in the group, the thread page shows it in its place marked "Sent". After a new discussion, the owner lands on its thread page.
 - When synchronization brings the article's overview, it is matched by `Message-ID` and becomes a normal article of the group.
 - An article that never appears, for example rejected by a moderator, stays marked "Sent" until the group is unsubscribed.
@@ -87,7 +87,8 @@ The posting identity, writing new discussions and replies, quoting, the generate
 | Header | Value |
 |---|---|
 | `From` | `Display Name <email>`; the name is RFC 2047 encoded if it contains non-ASCII characters |
-| `Newsgroups` | The target groups, comma-separated |
+| `Newsgroups` | The groups of the post, in the order of the editor, comma-separated |
+| `Followup-To` | The group the owner chose for follow-ups; left out without one ([spec 024](../024-groups-of-a-post/spec.md)) |
 | `Subject` | RFC 2047 encoded if it contains non-ASCII characters |
 | `Message-ID` | `<{random}@{domain of the posting email}>`; `{random}` is 20 characters from a cryptographically secure random source |
 | `Date` | RFC 5322 date in UTC |
@@ -110,13 +111,15 @@ All endpoints require a session and the CSRF token for state-changing requests (
 |---|---|---|
 | `GET /api/servers/{id}/identity` | | `200` identity, or `null` fields if none; `404` |
 | `PUT /api/servers/{id}/identity` | `{ "name", "email", "signature" }` | `200`; `400` validation; `404` |
-| `POST /api/groups/{id}/articles` | Article draft | `201 { "articleId", "rootId", "messageId" }`; `400` validation; `404` unknown group or parent; `409` no identity, posting not allowed in the group, or `Followup-To: poster`; `502` posting failed |
+| `POST /api/groups/{id}/articles` | Article draft | `201 { "articleId", "rootId", "messageId", "storedInGroupId" }`; `400` validation; `404` unknown group or parent; `409` no identity, posting not allowed in the group, or `Followup-To: poster`; `502` posting failed |
 
 **Article draft**
 
 ```json
 {
   "parentId": 1234,
+  "newsgroups": ["comp.lang.java.programmer"],
+  "followupTo": null,
   "subject": "Re: Records vs. Lombok",
   "body": "Jane Doe wrote:\n> …\n\nMy answer…",
   "includeSignature": true,
@@ -124,7 +127,7 @@ All endpoints require a session and the CSRF token for state-changing requests (
 }
 ```
 
-`parentId` is `null` for a new discussion. `messageId` is `null` on the first attempt; a retry sends the `messageId` from the failed response.
+`parentId` is `null` for a new discussion. `messageId` is `null` on the first attempt; a retry sends the `messageId` from the failed response. `newsgroups`, `followupTo` and `storedInGroupId` are described in [spec 024](../024-groups-of-a-post/spec.md).
 
 A `502` carries `type` (`POSTING_NOT_ALLOWED`, `AUTH_REQUIRED`, `POSTING_FAILED`, `UNREACHABLE`), the server's message and the `messageId` to retry with.
 
@@ -136,7 +139,7 @@ The connection test result of spec 002 gains `postingAllowed` (`true`, `false`, 
 - With a separate posting server ([spec 002](../002-nntp-server-configuration/spec.md)), each post opens a connection of its own to that server and closes it afterwards. It is outside the connection pool, passes no circuit breaker and is not retried. A post is never sent to the server that is read from instead.
 - A login that the posting server rejects is answered as `AUTH_REQUIRED` and does not set `credentials_invalid`: reading is not affected.
 - Everything after the server took the article is the same with a posting server: the article is stored, and the group is synchronized from the server that is read from.
-- Target groups, quoting and the attribution line are built from the parent's stored headers and body; the parent's content is always cached when its "Reply" button is available.
+- The starting groups of a reply, quoting and the attribution line are built from the parent's stored headers and body; the parent's content is always cached when its "Reply" button is available.
 - The article is built and encoded in the backend; the frontend sends the plain draft.
 - The owner's article is threaded on insert with the rules of spec 006 and included in later recomputations of the group it was posted from. Until it has a location in the group, it is shown in place as for crossposts and does not count towards message or unread counts.
 
@@ -159,7 +162,7 @@ See "Sending and errors". In addition:
 ## Security considerations
 
 - Line breaks and other control characters are removed from the name, email, subject and signature before they are used in headers, so a value cannot add headers.
-- Group names taken from the parent's `Newsgroups` and `Followup-To` are checked against the newsgroup name syntax; invalid entries are dropped.
+- Group names taken from the parent's `Newsgroups` and `Followup-To` are checked against the newsgroup name syntax; invalid entries are dropped. The backend checks the names of a draft again, and against the group list of the server ([spec 024](../024-groups-of-a-post/spec.md)).
 - The `Message-ID` on retry is accepted only if it has the form Wardroom generates for this server's email domain.
 - The draft is plain text and rendered as text in the editor; nothing is interpreted as HTML.
 
@@ -187,3 +190,7 @@ Frontend component tests:
 4. NNTP adapter: `POST` with dot-stuffing and response mapping; posting availability in the connection test.
 5. Posting endpoint: storing and threading the owner's article, immediate synchronization, retry.
 6. Frontend: new discussion page, inline reply editor, quoting, identity prompt, errors and hints, "Sent" marker.
+
+## Changes
+
+**2026-11-30, with step 24:** [spec 024](../024-groups-of-a-post/spec.md) changes "Target groups", the article draft, the answer to a post and the generated article. The owner chooses the groups of a post and where follow-ups go; the backend no longer computes the groups of a reply, it checks the list it receives.

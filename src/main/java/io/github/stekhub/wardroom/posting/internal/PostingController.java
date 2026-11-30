@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.NotNull;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -51,6 +52,12 @@ class PostingController {
     record DraftBody(
             @Schema(description = "The article that is answered; null for a new discussion", nullable = true)
             Long parentId,
+            @Schema(description = "The names of the groups the article is posted to, in their order: 1 to 10 "
+                    + "groups of the group list of the server that allow posting or are moderated, none twice")
+            List<String> newsgroups,
+            @Schema(description = "The one of the groups replies are to go to, sent as Followup-To; null for "
+                    + "none", nullable = true)
+            String followupTo,
             @Schema(nullable = true) String subject,
             @Schema(description = "The text, with the quoted lines of a reply", nullable = true) String body,
             @Schema(description = "Whether the signature of the identity is appended; true when absent",
@@ -63,10 +70,16 @@ class PostingController {
 
     @Schema(name = "PostedArticle")
     record PostedBody(
-            @NotNull long articleId,
-            @Schema(description = "The root of the thread the article is in")
-            @NotNull long rootId,
-            @NotNull String messageId) {
+            @Schema(description = "The stored article; null when it was not stored", nullable = true)
+            Long articleId,
+            @Schema(description = "The root of the thread the article is in; null when it was not stored",
+                    nullable = true)
+            Long rootId,
+            @NotNull String messageId,
+            @Schema(description = "The subscribed group the article is stored with: the group of the request "
+                    + "when the article went there, otherwise the first subscribed group it went to; null when "
+                    + "it went to no subscribed group and was not stored", nullable = true)
+            Long storedInGroupId) {
     }
 
     @Operation(summary = "Returns the posting identity of a server", operationId = "getPostingIdentity")
@@ -92,9 +105,10 @@ class PostingController {
     }
 
     @Operation(summary = "Posts a new discussion or a reply from a subscribed group", operationId = "postArticle")
-    @ApiResponse(responseCode = "201", description = "The server accepted the article; it is stored")
+    @ApiResponse(responseCode = "201", description = "The server accepted the article. It is stored when it went "
+            + "to a subscribed group")
     @ApiResponse(responseCode = "400", description = "The subject or the text is missing, the article is larger "
-            + "than 64 KB, or the messageId is not one of Wardroom", content = @Content(
+            + "than 64 KB, the messageId is not one of Wardroom, or the groups break a rule", content = @Content(
             mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "404", description = "No group or parent has this ID, or the group is not "
             + "subscribed", content = @Content(
@@ -110,8 +124,9 @@ class PostingController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     PostedBody post(@PathVariable long groupId, @RequestBody DraftBody draft) {
-        Posted posted = postingService.post(groupId, new Draft(draft.parentId(), draft.subject(), draft.body(),
-                !Boolean.FALSE.equals(draft.includeSignature()), draft.messageId()));
-        return new PostedBody(posted.articleId(), posted.rootId(), posted.messageId());
+        Posted posted = postingService.post(groupId, new Draft(draft.parentId(), draft.newsgroups(),
+                draft.followupTo(), draft.subject(), draft.body(), !Boolean.FALSE.equals(draft.includeSignature()),
+                draft.messageId()));
+        return new PostedBody(posted.articleId(), posted.rootId(), posted.messageId(), posted.storedInGroupId());
     }
 }

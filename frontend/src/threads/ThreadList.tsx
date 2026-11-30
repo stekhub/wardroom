@@ -1,12 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { LoaderCircle } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { problemMessage, UNEXPECTED_ERROR } from '@/api/problem'
 import { Button } from '@/components/ui/button'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import type { Subscription } from '@/groups/subscriptionState'
 import { cn } from '@/lib/utils'
 import { type OpenAt, ThreadRows } from '@/threads/ThreadRows'
@@ -19,18 +18,12 @@ const SORT_TABS: { sort: Sort; label: string }[] = [
   { sort: 'discussed', label: 'Most discussed' },
 ]
 
-/** The menu of the classic view also has the orders its column headers reach with a second click (spec 019). */
-const SORT_MENU: { sort: Sort; label: string }[] = [
-  ...SORT_TABS,
-  { sort: 'oldest', label: 'Oldest' },
-  { sort: 'least-discussed', label: 'Least discussed' },
-]
-
 const COUNT = new Intl.NumberFormat('en')
 
 /**
  * The thread list of a group in the normal view (spec 008): sort tabs, cards, "Load older
  * discussions" at the end, and the button that says that a synchronization brought something new.
+ * In the classic view the tabs are left out; the order is a menu in the header of the group.
  */
 export function ThreadList({
   subscription,
@@ -44,8 +37,6 @@ export function ThreadList({
 }) {
   const groupId = subscription.groupId
   const classic = useClassicView()
-  const navigate = useNavigate()
-  const sortFieldId = useId()
   const queryClient = useQueryClient()
   const list = useThreadList(groupId, `sort:${sort}`, () => ({ sort }))
   const [loadingOlder, setLoadingOlder] = useState(false)
@@ -118,30 +109,8 @@ export function ThreadList({
   const rangeId = lastPage?.rangeId ?? null
   return (
     <section aria-label="Discussions" className={cn(classic && 'flex min-h-0 flex-1 flex-col')}>
-      {classic ? (
-        <div className="mb-2 flex items-center gap-2 text-sm">
-          <label htmlFor={sortFieldId} className="text-muted-foreground">
-            Sort by
-          </label>
-          <NativeSelect
-            id={sortFieldId}
-            size="sm"
-            value={sort}
-            onChange={(event) => {
-              const chosen = event.target.value
-              void navigate(
-                `/groups/${String(groupId)}${chosen === DEFAULT_SORT ? '' : `?sort=${chosen}`}`,
-              )
-            }}
-          >
-            {SORT_MENU.map((entry) => (
-              <NativeSelectOption key={entry.sort} value={entry.sort}>
-                {entry.label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
-      ) : (
+      {/* In the classic view the order is chosen in the header of the group. */}
+      {!classic && (
         <nav aria-label="Sort order" className="mb-4 flex gap-1 border-b">
           {SORT_TABS.map((tab) => (
             <Link

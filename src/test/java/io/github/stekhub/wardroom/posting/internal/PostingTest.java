@@ -21,6 +21,7 @@ import io.github.stekhub.wardroom.nntp.mock.MockReply;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -221,16 +222,20 @@ class PostingTest {
     // Replies
 
     @Test
-    void aReplyHasTheReferencesOfItsParentIsThreadedBelowItAndGoesToItsGroups() {
+    void aReplyHasTheReferencesOfItsParentIsThreadedBelowItAndGoesToTheGroupsOfTheDraft() {
         int parentId = article("<parent@example.org>", "<root@example.org> <middle@example.org>",
                 "Subject: Hello\r\nNewsgroups: example.talk, bad name,example.other\r\n", 1);
         threads.recomputeGroup(groupId);
+        group("example.other", "ALLOWED");
 
-        JsonNode posted = post(draft(parentId, "Re: Hello", "Ada wrote:\n> Hello\n\nMy answer", false, null));
+        JsonNode posted = post(draftTo(List.of("example.talk", "example.other"), null, parentId, "Re: Hello",
+                "Ada wrote:\n> Hello\n\nMy answer", null));
 
         String article = sentArticle();
         assertThat(article).contains("References: <root@example.org> <middle@example.org> <parent@example.org>\r\n")
-                .contains("Newsgroups: example.talk,example.other\r\n");
+                .contains("Newsgroups: example.talk,example.other\r\n")
+                .doesNotContain("Followup-To");
+        assertThat(posted.get("storedInGroupId").asInt()).isEqualTo(groupId);
         ArticleRecord stored = storedArticle(posted.get("messageId").asString());
         assertThat(stored.getParentId()).isEqualTo(parentId);
         assertThat(stored.getReferences())
@@ -246,17 +251,110 @@ class PostingTest {
         assertThat(card.get("messageCount").asInt()).isEqualTo(1);
     }
 
+    // The groups of a post (spec 024)
+
     @Test
-    void aReplyGoesToTheGroupsOfFollowupToAndToItsOwnGroupWhenTheParentNamesNoValidGroup() {
-        int withFollowupId = article("<a@example.org>", null,
-                "Newsgroups: example.talk,example.other\r\nFollowup-To: example.followup\r\n", 1);
-        int withoutGroupsId = article("<b@example.org>", null, "Newsgroups: not a group!\r\n", 2);
+    void theArticleGoesToTheGroupsOfTheDraftInTheirOrderWithFollowupToWhenOneIsChosen() {
+        group("example.other", "ALLOWED");
+        group("example.moderated", "MODERATED");
 
-        post(draft(withFollowupId, "Re: Hello", "Text", false, null));
-        post(draft(withoutGroupsId, "Re: Hello", "Text", false, null));
+        post(draftTo(List.of("example.other", "example.talk", "example.moderated"), "example.talk", null, "Hello",
+                "Text", null));
+        post(draftTo(List.of("example.other", "example.talk"), null, null, "Hello", "Text", null));
 
-        assertThat(mockServer.postedArticles().get(0)).contains("Newsgroups: example.followup\r\n");
-        assertThat(mockServer.postedArticles().get(1)).contains("Newsgroups: example.talk\r\n");
+        assertThat(mockServer.postedArticles().get(0))
+                .contains("Newsgroups: example.other,example.talk,example.moderated\r\nFollowup-To: example.talk\r\n");
+        assertThat(mockServer.postedArticles().get(1)).contains("Newsgroups: example.other,example.talk\r\n")
+                .doesNotContain("Followup-To");
+    }
+
+    @Test
+    void groupsThatBreakARuleAreRefusedBeforeTheServerIsAsked() {
+        group("example.other", "ALLOWED");
+        group("example.readonly", "NOT_ALLOWED");
+        int goneGroupId = group("example.gone", "ALLOWED");
+        database.update(NEWSGROUP).set(NEWSGROUP.REMOVED_AT, 1L).where(NEWSGROUP.ID.eq(goneGroupId)).execute();
+        List<String> elevenGroups = new ArrayList<>();
+        for (int number = 1; number <= 11; number++) {
+            elevenGroups.add("example.many" + number);
+        }
+
+        assertThat(ruleBrokenBy(List.of(), null, "newsgroups")).isEqualTo("Choose at least one group.");
+        assertThat(ruleBrokenBy(null, null, "newsgroups")).isEqualTo("Choose at least one group.");
+        assertThat(ruleBrokenBy(elevenGroups, null, "newsgroups")).isEqualTo("A post can go to at most 10 groups.");
+        assertThat(ruleBrokenBy(List.of("example.talk", "example.other", "example.talk"), null, "newsgroups"))
+                .isEqualTo("The group example.talk is named twice.");
+        assertThat(ruleBrokenBy(List.of("example.talk", "example.other"), "example.elsewhere", "followupTo"))
+                .isEqualTo("Follow-ups must go to one of the groups of the post.");
+        assertThat(ruleBrokenBy(List.of("example.talk", "example.unknown"), null, "newsgroups"))
+                .isEqualTo("The server has no group example.unknown.");
+        assertThat(ruleBrokenBy(List.of("example.talk", "example.gone"), null, "newsgroups"))
+                .as("a group the server no longer lists").isEqualTo("The server has no group example.gone.");
+        assertThat(ruleBrokenBy(List.of("example.talk", "example.readonly"), null, "newsgroups"))
+                .isEqualTo("The group example.readonly does not allow posting.");
+        // What is no group name is not repeated in the answer, and cannot add a header.
+        assertThat(ruleBrokenBy(List.of("example.talk", "example.other\r\nBcc: someone@example.org"), null,
+                "newsgroups")).isEqualTo("One of the groups is not a group name.");
+        assertThat(ruleBrokenBy(List.of("example.talk,example.other"), null, "newsgroups"))
+                .isEqualTo("One of the groups is not a group name.");
+
+        assertThat(mockServer.commands()).doesNotContain("POST");
+        assertThat(database.fetchCount(ARTICLE)).isZero();
+    }
+
+    @Test
+    void thePostIsStoredWithTheCurrentGroupWhenItGoesThereOtherwiseWithTheFirstSubscribedGroup() {
+        group("example.unread", "ALLOWED");
+        int laterGroupId = subscribedGroup("example.later", "ALLOWED");
+        int firstGroupId = subscribedGroup("example.first", "ALLOWED");
+
+        JsonNode toCurrent = post(draftTo(List.of("example.first", "example.talk"), null, null, "Hello", "Text",
+                null));
+        JsonNode elsewhere = post(draftTo(List.of("example.unread", "example.first", "example.later"), null, null,
+                "Hello", "Text", null));
+
+        assertThat(toCurrent.get("storedInGroupId").asInt()).isEqualTo(groupId);
+        assertThat(storedWithGroup(toCurrent)).isEqualTo(groupId);
+        // Not the group the owner wrote in, and not the first of the list, which the owner does not read.
+        assertThat(elsewhere.get("storedInGroupId").asInt()).isEqualTo(firstGroupId);
+        assertThat(storedWithGroup(elsewhere)).isEqualTo(firstGroupId).isNotEqualTo(laterGroupId);
+        assertThat(elsewhere.get("articleId").asInt()).isEqualTo(idOf(elsewhere.get("messageId").asString()));
+        // The thread page of that group shows the post.
+        JsonNode thread = body(expectOk(browser.get("/api/groups/" + firstGroupId + "/threads/"
+                + elsewhere.get("articleId").asInt())));
+        assertThat(thread.get("articles").get(0).get("sent").asBoolean()).isTrue();
+    }
+
+    @Test
+    void aPostToGroupsTheOwnerDoesNotReadIsSentAndNotStored() {
+        group("example.unread", "ALLOWED");
+
+        JsonNode posted = post(draftTo(List.of("example.unread"), null, null, "Hello", "Text", null));
+
+        assertThat(mockServer.postedArticles()).hasSize(1);
+        assertThat(sentArticle()).contains("Newsgroups: example.unread\r\n");
+        assertThat(posted.get("messageId").asString()).matches("<[A-Za-z0-9]{20}@news\\.example\\.org>");
+        assertThat(posted.get("storedInGroupId").isNull()).isTrue();
+        assertThat(posted.get("articleId").isNull()).isTrue();
+        assertThat(posted.get("rootId").isNull()).isTrue();
+        assertThat(database.fetchCount(ARTICLE)).isZero();
+    }
+
+    @Test
+    void tryingAgainSendsTheSameGroups() {
+        group("example.other", "ALLOWED");
+        mockServer.on("POST").once(MockReply.article("340 Send the article", "441 Try again later"))
+                .reply(ACCEPTED);
+        List<String> newsgroups = List.of("example.other", "example.talk");
+        MvcTestResult failed = postTo(groupId, draftTo(newsgroups, "example.other", null, "Hello", "Text", null));
+        assertThat(failed).hasStatus(HttpStatus.BAD_GATEWAY);
+        String messageId = body(failed).get("messageId").asString();
+
+        post(draftTo(newsgroups, "example.other", null, "Hello", "Text", messageId));
+
+        assertThat(mockServer.postedArticles()).hasSize(2).allSatisfy(article -> assertThat(article)
+                .contains("Message-ID: " + messageId + "\r\n")
+                .contains("Newsgroups: example.other,example.talk\r\nFollowup-To: example.other\r\n"));
     }
 
     @Test
@@ -274,7 +372,8 @@ class PostingTest {
                 .hasStatus(HttpStatus.CONFLICT);
         assertThat(postTo(groupId, draft(stubId, "Re: Hello", "Text", true, null))).hasStatus(HttpStatus.CONFLICT);
         assertThat(postTo(groupId, draft(987_654, "Re: Hello", "Text", true, null))).hasStatus(HttpStatus.NOT_FOUND);
-        assertThat(postTo(readOnlyGroupId, draft(null, "Hello", "Text", true, null))).hasStatus(HttpStatus.CONFLICT);
+        assertThat(postTo(readOnlyGroupId, draftTo(List.of("example.readonly"), null, null, "Hello", "Text", null)))
+                .hasStatus(HttpStatus.CONFLICT);
         assertThat(postTo(notSubscribedGroupId, draft(null, "Hello", "Text", true, null)))
                 .hasStatus(HttpStatus.NOT_FOUND);
         assertThat(postTo(987_654, draft(null, "Hello", "Text", true, null))).hasStatus(HttpStatus.NOT_FOUND);
@@ -289,7 +388,8 @@ class PostingTest {
         assertThat(mockServer.commands()).doesNotContain("POST");
         // A moderated group takes posts.
         storeIdentity("Jane Doe", "jane@news.example.org", null);
-        assertThat(postTo(moderatedGroupId, draft(null, "Hello", "Text", true, null))).hasStatus(HttpStatus.CREATED);
+        assertThat(postTo(moderatedGroupId, draftTo(List.of("example.moderated"), null, null, "Hello", "Text",
+                null))).hasStatus(HttpStatus.CREATED);
     }
 
     @Test
@@ -405,7 +505,8 @@ class PostingTest {
     void unsubscribingDeletesThePostsOfTheGroupThatHaveNoLocationAndKeepsThoseOfOtherGroups() {
         int otherGroupId = subscribedGroup("example.other", "ALLOWED");
         String keptMessageId = post(draft(null, "Kept", "Text", false, null)).get("messageId").asString();
-        MvcTestResult inOtherGroup = postTo(otherGroupId, draft(null, "Gone", "Text", false, null));
+        MvcTestResult inOtherGroup = postTo(otherGroupId,
+                draftTo(List.of("example.other"), null, null, "Gone", "Text", null));
         assertThat(inOtherGroup).hasStatus(HttpStatus.CREATED);
 
         assertThat(browser.delete("/api/groups/" + otherGroupId + "/subscription")).hasStatus(HttpStatus.NO_CONTENT);
@@ -454,6 +555,19 @@ class PostingTest {
         assertThat(body(result).get("errors").get(0).get("field").asString()).isEqualTo(field);
     }
 
+    /** @return the rule the draft broke, as the answer words it */
+    private String ruleBrokenBy(List<String> newsgroups, String followupTo, String field) {
+        MvcTestResult result = postTo(groupId, draftTo(newsgroups, followupTo, null, "Hello", "Text", null));
+        assertThat(result).as(String.valueOf(newsgroups)).hasStatus(HttpStatus.BAD_REQUEST);
+        JsonNode error = body(result).get("errors").get(0);
+        assertThat(error.get("field").asString()).isEqualTo(field);
+        return error.get("message").asString();
+    }
+
+    private Integer storedWithGroup(JsonNode posted) {
+        return storedArticle(posted.get("messageId").asString()).getPostedFromNewsgroupId();
+    }
+
     private void assertRefused(String type, String serverMessage) {
         MvcTestResult result = postTo(groupId, draft(null, "Hello", "Text", false, null));
         assertThat(result).as(type).hasStatus(HttpStatus.BAD_GATEWAY);
@@ -483,10 +597,24 @@ class PostingTest {
         return JSON.writeValueAsString(identity);
     }
 
+    /** A draft that goes to the group of the tests only. */
     private static String draft(Integer parentId, String subject, String text, boolean includeSignature,
             String messageId) {
+        return draft(List.of("example.talk"), null, parentId, subject, text, includeSignature, messageId);
+    }
+
+    /** A draft without a signature that goes to these groups. */
+    private static String draftTo(List<String> newsgroups, String followupTo, Integer parentId, String subject,
+            String text, String messageId) {
+        return draft(newsgroups, followupTo, parentId, subject, text, false, messageId);
+    }
+
+    private static String draft(List<String> newsgroups, String followupTo, Integer parentId, String subject,
+            String text, boolean includeSignature, String messageId) {
         Map<String, Object> draft = new LinkedHashMap<>();
         draft.put("parentId", parentId);
+        draft.put("newsgroups", newsgroups);
+        draft.put("followupTo", followupTo);
         draft.put("subject", subject);
         draft.put("body", text);
         draft.put("includeSignature", includeSignature);

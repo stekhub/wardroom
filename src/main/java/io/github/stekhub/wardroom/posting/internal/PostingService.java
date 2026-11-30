@@ -20,13 +20,18 @@ import io.github.stekhub.wardroom.posting.internal.PostingFailures.ParentNotFoun
 import io.github.stekhub.wardroom.posting.internal.PostingFailures.PostingFailedException;
 import io.github.stekhub.wardroom.posting.internal.PostingFailures.PostingNotPossibleException;
 import io.github.stekhub.wardroom.posting.internal.PostingIdentityService.Identity;
+import io.github.stekhub.wardroom.posting.internal.PostingRepository.ListedGroup;
 import io.github.stekhub.wardroom.posting.internal.PostingRepository.Parent;
 import io.github.stekhub.wardroom.posting.internal.PostingRepository.StoredArticle;
 import io.github.stekhub.wardroom.server.NntpServers;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -35,14 +40,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
- * Posts an article of the owner: a new discussion or a reply (spec 009).
+ * Posts an article of the owner: a new discussion or a reply (spec 009), to the groups the owner chose (spec 024).
  *
  * <ul>
  * <li>The article is built here, from the draft, the posting identity and the stored headers of the parent.</li>
+ * <li>The groups come with the draft. They are checked against the group list of the server before they are
+ * written into a header.</li>
  * <li>It is sent on the connection that is kept for interactive actions, once. A server with a separate posting
  * server (spec 002) gets a connection of its own to that server for each post. Nothing is sent again on its own;
  * the owner tries again with the same Message-ID, so a second attempt cannot create a second article.</li>
- * <li>An article the server accepted is stored at once, threaded and read. Then its group is synchronized.</li>
+ * <li>An article the server accepted is stored at once, threaded and read, with a subscribed group it went to.
+ * Then the subscribed groups it went to are synchronized. An article that went to no subscribed group is not
+ * stored.</li>
  * <li>The text of an article is never logged.</li>
  * </ul>
  */
@@ -53,6 +62,9 @@ class PostingService {
 
     /** The largest article that is sent, headers included (spec 009, "Checks before sending"). */
     static final int MAX_ARTICLE_BYTES = 64 * 1024;
+
+    /** The most groups one article is posted to (spec 024, "Checks"). */
+    static final int MAX_NEWSGROUPS = 10;
 
     private static final String SIGNATURE_SEPARATOR = "-- ";
     private static final String CANNOT_LOG_IN = "Wardroom cannot log in to the server. Enter the username and "
@@ -74,38 +86,50 @@ class PostingService {
      * What the owner wrote.
      *
      * @param parentId         the article that is answered, or {@code null} for a new discussion
+     * @param newsgroups       the names of the groups the article is posted to, in their order; untrusted text
+     * @param followupTo       the one of them replies are to go to, or {@code null}; untrusted text
      * @param includeSignature whether the signature of the identity is appended
      * @param messageId        {@code null} at the first attempt; afterwards the Message-ID the failed attempt
      *                         returned
      */
-    record Draft(Long parentId, String subject, String body, boolean includeSignature, String messageId) {
+    record Draft(Long parentId, List<String> newsgroups, String followupTo, String subject, String body,
+                 boolean includeSignature, String messageId) {
     }
 
-    /** The article that was posted. */
-    record Posted(long articleId, long rootId, String messageId) {
+    /**
+     * The article that was posted.
+     *
+     * @param articleId       the stored article, or {@code null} when it was not stored
+     * @param rootId          the root of its thread, or {@code null} when it was not stored
+     * @param storedInGroupId the subscribed group the article is stored with, or {@code null} when it went to no
+     *                        subscribed group and was not stored
+     */
+    record Posted(Long articleId, Long rootId, String messageId, Long storedInGroupId) {
     }
 
     /**
      * @throws GroupNotFoundException      when the group is unknown or not subscribed
      * @throws ParentNotFoundException     when no article has the ID of the parent
-     * @throws FieldValidationException    when the subject or the text is missing, the article is too large, or
-     *                                     the Message-ID is not one of Wardroom
+     * @throws FieldValidationException    when the subject or the text is missing, the article is too large, the
+     *                                     Message-ID is not one of Wardroom, or the groups break a rule
      * @throws PostingNotPossibleException when there is no identity, the group does not allow posting, the author
      *                                     of the parent asked for replies by email, or the parent has no content
      * @throws PostingFailedException      when the server did not take the article
      */
     Posted post(long groupId, Draft draft) {
         SubscribedGroup group = subscribedGroups.find(groupId).orElseThrow(GroupNotFoundException::new);
-        if (!postingRepository.postingAllowed(groupId)) {
+        List<String> newsgroups = groupNames(draft);
+        boolean toCurrentGroup = newsgroups.contains(group.name());
+        if (toCurrentGroup && !postingRepository.postingAllowed(groupId)) {
             throw new PostingNotPossibleException("This group does not allow posting.");
         }
+        checkAgainstGroupList(group.serverId(), newsgroups);
         Identity identity = postingRepository.findIdentity(group.serverId())
                 .orElseThrow(GroupNotFoundException::new);
         if (!identity.isSet()) {
             throw new PostingNotPossibleException("Set your posting identity before you post.");
         }
 
-        List<String> newsgroups = List.of(group.name());
         String references = null;
         if (draft.parentId() != null) {
             Parent parent = postingRepository.findParent(draft.parentId())
@@ -117,12 +141,6 @@ class PostingService {
             if (ArticleComposer.repliesByEmailOnly(followupTo)) {
                 throw new PostingNotPossibleException(
                         "The author of this article asked for replies by email. Wardroom does not send email.");
-            }
-            List<String> targetGroups = ArticleComposer.targetGroups(followupTo,
-                    HeaderBlock.value(parent.rawHeaders(), "Newsgroups"));
-            // A parent that names no valid group is answered where it is read.
-            if (!targetGroups.isEmpty()) {
-                newsgroups = targetGroups;
             }
             references = ArticleComposer.references(parent.references(), parent.messageId());
         }
@@ -145,28 +163,101 @@ class PostingService {
             // An earlier attempt was stored; the answer to it did not reach the browser.
             Optional<StoredArticle> stored = postingRepository.findArticle(messageId);
             if (stored.isPresent()) {
-                return new Posted(stored.get().articleId(), stored.get().threadRootId(), messageId);
+                Long postedFromGroupId = stored.get().postedFromGroupId();
+                return new Posted(stored.get().articleId(), stored.get().threadRootId(), messageId,
+                        postedFromGroupId == null ? groupId : postedFromGroupId);
             }
         }
 
         Instant now = Instant.now();
-        Composed composed = ArticleComposer.compose(new Parts(identity.name(), identity.email(), newsgroups, subject,
-                messageId, now, references, bodyOf(draft, identity), applicationVersion()));
+        Composed composed = ArticleComposer.compose(new Parts(identity.name(), identity.email(), newsgroups,
+                draft.followupTo(), subject, messageId, now, references, bodyOf(draft, identity),
+                applicationVersion()));
         if (composed.bytes() > MAX_ARTICLE_BYTES) {
             throw new FieldValidationException("body", "The article is larger than 64 KB. Shorten the text.");
         }
 
         send(group, composed, messageId, retry);
 
+        // The subscribed groups the article went to, in the order of the list.
+        List<SubscribedGroup> subscribedTargets = subscribedTargets(group.serverId(), newsgroups);
+        if (subscribedTargets.isEmpty()) {
+            // The owner reads none of the groups, so the article would be shown nowhere (spec 024).
+            log.info("An article was posted from group {} to groups that are not subscribed; it is not stored "
+                    + "({} bytes)", groupId, composed.bytes());
+            return new Posted(null, null, messageId, null);
+        }
+        // Where the owner wrote it, when it went there; otherwise the first group the owner reads.
+        long storedInGroupId = toCurrentGroup ? groupId : subscribedTargets.getFirst().groupId();
         String storedMessageId = messageId;
         String storedReferences = references;
-        long articleId = transactionOperations.execute(status -> postingRepository.storePostedArticle(groupId,
-                storedMessageId, composed, storedReferences, now.toEpochMilli()));
+        long articleId = transactionOperations.execute(status -> postingRepository.storePostedArticle(
+                storedInGroupId, storedMessageId, composed, storedReferences, now.toEpochMilli()));
         threads.threadArticle(articleId);
-        log.info("Article {} was posted from group {} ({} bytes)", articleId, groupId, composed.bytes());
-        // The synchronization brings the article with its number in the group, when the server lists it.
-        groupSynchronization.synchronizeSoon(groupId);
-        return new Posted(articleId, postingRepository.findThreadRootId(articleId), messageId);
+        log.info("Article {} was posted from group {} and is stored with group {} ({} bytes)", articleId, groupId,
+                storedInGroupId, composed.bytes());
+        // The synchronization brings the article with its number in each group, when the server lists it.
+        subscribedTargets.forEach(target -> groupSynchronization.synchronizeSoon(target.groupId()));
+        return new Posted(articleId, postingRepository.findThreadRootId(articleId), messageId, storedInGroupId);
+    }
+
+    /**
+     * The groups of the draft, checked by their number and their form (spec 024, "Article draft"). Nothing of what
+     * the browser sent goes into a message before it is known to be a group name.
+     *
+     * @throws FieldValidationException when there is no group, more than 10, one that is no group name or is named
+     *                                  twice, or when the group for the replies is not among them
+     */
+    private static List<String> groupNames(Draft draft) {
+        List<String> newsgroups = draft.newsgroups();
+        if (newsgroups == null || newsgroups.isEmpty()) {
+            throw new FieldValidationException("newsgroups", "Choose at least one group.");
+        }
+        if (newsgroups.size() > MAX_NEWSGROUPS) {
+            throw new FieldValidationException("newsgroups",
+                    "A post can go to at most " + MAX_NEWSGROUPS + " groups.");
+        }
+        Set<String> seenGroupNames = new HashSet<>();
+        for (String groupName : newsgroups) {
+            if (!ArticleComposer.isGroupName(groupName)) {
+                throw new FieldValidationException("newsgroups", "One of the groups is not a group name.");
+            }
+            if (!seenGroupNames.add(groupName)) {
+                throw new FieldValidationException("newsgroups", "The group " + groupName + " is named twice.");
+            }
+        }
+        if (draft.followupTo() != null && !newsgroups.contains(draft.followupTo())) {
+            throw new FieldValidationException("followupTo",
+                    "Follow-ups must go to one of the groups of the post.");
+        }
+        return List.copyOf(newsgroups);
+    }
+
+    /**
+     * @throws FieldValidationException when a group is not in the group list of the server, or does not allow
+     *                                  posting
+     */
+    private void checkAgainstGroupList(long serverId, List<String> newsgroups) {
+        Map<String, ListedGroup> listedGroups = postingRepository.findListedGroups(serverId, newsgroups);
+        for (String groupName : newsgroups) {
+            ListedGroup listedGroup = listedGroups.get(groupName);
+            if (listedGroup == null) {
+                throw new FieldValidationException("newsgroups", "The server has no group " + groupName + ".");
+            }
+            if (!listedGroup.postingAllowed()) {
+                throw new FieldValidationException("newsgroups",
+                        "The group " + groupName + " does not allow posting.");
+            }
+        }
+    }
+
+    /** @return the subscribed groups of the server among these names, in the order of the names */
+    private List<SubscribedGroup> subscribedTargets(long serverId, List<String> newsgroups) {
+        return subscribedGroups.findAll().stream()
+                .filter(subscribedGroup -> subscribedGroup.serverId() == serverId
+                        && newsgroups.contains(subscribedGroup.name()))
+                .sorted(Comparator.comparingInt(subscribedGroup -> newsgroups.indexOf(subscribedGroup.name())))
+                .toList();
     }
 
     private void send(SubscribedGroup group, Composed composed, String messageId, boolean retry) {

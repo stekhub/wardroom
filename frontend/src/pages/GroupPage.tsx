@@ -23,6 +23,7 @@ import {
 } from '@/groups/subscriptionState'
 import { cn } from '@/lib/utils'
 import { ReadingColumn } from '@/pages/ReadingColumn'
+import { SortMenu } from '@/threads/SortMenu'
 import { ThreadList } from '@/threads/ThreadList'
 import type { OpenAt } from '@/threads/ThreadRows'
 import { DEFAULT_SORT, type Sort, SORTS, useShownReadState } from '@/threads/threadState'
@@ -106,7 +107,12 @@ export function GroupView({ subscription, sort, date, openAt }: GroupViewProps) 
   const [articlePane, setArticlePane] = useState<HTMLElement | null>(null)
   const content = (
     <>
-      <GroupHeader subscription={subscription} compact={classic} />
+      <GroupHeader
+        subscription={subscription}
+        compact={classic}
+        // The date view has one order only.
+        sort={date === undefined ? sort : undefined}
+      />
       {date !== undefined ? (
         <DateView key={date.day} subscription={subscription} day={date.day} until={date.until} />
       ) : (
@@ -137,8 +143,18 @@ export function GroupView({ subscription, sort, date, openAt }: GroupViewProps) 
  * The group name comes from the server and is shown as text only.
  *
  * @param compact the header of the classic view: a small icon and name, and buttons without labels
+ * @param sort    the order of the thread list, which the compact header offers as a menu next to
+ *                the name; `undefined` for a list without a choice of order
  */
-function GroupHeader({ subscription, compact }: { subscription: Subscription; compact: boolean }) {
+function GroupHeader({
+  subscription,
+  compact,
+  sort,
+}: {
+  subscription: Subscription
+  compact: boolean
+  sort: Sort | undefined
+}) {
   const navigate = useNavigate()
   const reloadSubscriptions = useReloadSubscriptions()
   const { showGroupRead } = useShownReadState()
@@ -181,17 +197,26 @@ function GroupHeader({ subscription, compact }: { subscription: Subscription; co
         size={compact ? 'small' : 'large'}
       />
       {/* Narrow, the name keeps its room and its lines, and the buttons move below it. */}
-      <div className="min-w-0 flex-1 max-md:min-w-40">
+      {/*
+        In the compact header the name takes its own width, so the menu stands right after it, and
+        the badges are on the line of the name, so the header keeps one line.
+      */}
+      <div
+        className={cn(
+          'max-md:min-w-40',
+          compact ? 'flex min-w-24 shrink items-center gap-2' : 'min-w-0 flex-1',
+        )}
+      >
         <h1
           className={cn(
             'truncate font-semibold tracking-tight max-md:break-all max-md:whitespace-normal',
-            compact ? 'text-base' : 'text-xl',
+            compact ? 'min-w-0 text-base' : 'text-xl',
           )}
           title={subscription.name}
         >
           {subscription.name}
         </h1>
-        <div className="mt-1 flex flex-wrap gap-2 empty:hidden">
+        <div className={cn('flex gap-2 empty:hidden', compact ? 'shrink-0' : 'mt-1 flex-wrap')}>
           {subscription.postingStatus === 'MODERATED' && <Badge variant="outline">Moderated</Badge>}
           {subscription.postingStatus === 'NOT_ALLOWED' && (
             <Badge variant="outline">No posting</Badge>
@@ -199,7 +224,8 @@ function GroupHeader({ subscription, compact }: { subscription: Subscription; co
           {subscription.removed && <Badge variant="outline">Removed from the server</Badge>}
         </div>
       </div>
-      <div className={cn('flex flex-wrap items-center', compact ? 'gap-0.5' : 'gap-2')}>
+      {compact && sort !== undefined && <SortMenu groupId={subscription.groupId} sort={sort} />}
+      <div className={cn('flex flex-wrap items-center', compact ? 'ml-auto gap-0.5' : 'gap-2')}>
         <SubscribeToggle
           groupId={subscription.groupId}
           groupName={subscription.name}

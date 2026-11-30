@@ -1,8 +1,12 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterAll, afterEach, beforeAll } from 'vitest'
 import { server } from '@/test/server'
+
+// The first test of a file draws the application for the first time, which can take more than
+// the second a test waits for something to appear by default. Then tests failed by chance.
+configure({ asyncUtilTimeout: 4000 })
 
 // jsdom has no media queries; the sidebar asks for one to tell a narrow window from a wide one.
 window.matchMedia = (query: string) =>

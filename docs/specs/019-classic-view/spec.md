@@ -126,6 +126,7 @@ None beyond spec 007: article text and subjects are drawn as text.
 3. **The column headers "Date" and "Replies" are buttons that sort the list.** The first click sorts with the largest value first ("Newest", "Most discussed"), the second with the smallest first ("Oldest", "Least discussed"), and the third removes the order, which gives "Latest activity" again. The header shows an arrow for the direction. The other headers are labels, and so are all of them in the date view, which has one order.
 5. **The author column of the table is wider,** 20 rem in place of 14.
 6. **The setting "Article" is named "Reading pane of the classic view",** with the choices "On the right" and "At the bottom" in place of "Beside the list" and "Below the list". It stands under "Classic", set in from the left. "View" is named "View of a group". Every choice has a line that says what it does.
+7. **"Sort by" is in the header of the group, next to its name,** not on a line of its own. Only the menu is shown; the words "Sort by" are its name for a screen reader. Decided by the owner on 2026-11-30.
 4. **"Fixed width" is remembered,** in both views: see [spec 007](../007-article-reading/spec.md).
 
 **2026-11-29, during implementation, by the AI assistant and open to a veto:**

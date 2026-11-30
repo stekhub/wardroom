@@ -1,6 +1,7 @@
 import { TriangleAlert } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react'
-import { Link, useBlocker } from 'react-router'
+import { Link, useBlocker, useNavigate } from 'react-router'
+import { toast } from 'sonner'
 import { FormField } from '@/components/FormField'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
@@ -18,12 +19,13 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { useSubscriptions } from '@/groups/subscriptionState'
+import { GroupsField } from '@/posting/GroupsField'
 import { IdentityForm } from '@/posting/IdentityForm'
 import {
   type ArticleDraft,
   identityIsSet,
   postArticle,
-  type PostedArticle,
   type PostingFailure,
   type ServerFailure,
   usePostingIdentity,
@@ -49,25 +51,40 @@ const FAILURE_TITLES: Record<ServerFailure, string> = {
   UNREACHABLE: 'The server could not be reached',
 }
 
+/** A post that is stored with the group it was written in. */
+export interface PostedHere {
+  articleId: number
+  rootId: number
+  messageId: string
+}
+
+/** How long the toast about a post that went elsewhere stays, so that its link can be reached. */
+const SENT_ELSEWHERE_MILLIS = 10000
+
 interface ArticleEditorProps {
   groupId: number
+  /** The name of the group the editor was opened in; it comes from the server. */
+  groupName: string
   /** The article that is answered; `null` for a new discussion. */
   parentId: number | null
   /** The subject and the text the editor starts with. */
   initialSubject: string
   initialBody: string
-  /** The groups the article is posted to; they come from the server and are shown as text. */
-  targetGroups: string[]
-  /** Whether the group is moderated. */
+  /** The groups the editor starts with (spec 024); they come from an article or the server. */
+  initialGroups: string[]
+  /** The one of them replies go to at first, or `null`. */
+  initialFollowupTo: string | null
+  /** Whether the group the editor was opened in is moderated. */
   moderated: boolean
-  onPosted: (posted: PostedArticle) => void
+  /** Called when the post is stored with this group, so it is shown here. */
+  onPosted: (posted: PostedHere) => void
   /** Called when the owner gives the draft up. */
   onClose: () => void
 }
 
 /**
- * The editor for a new discussion or a reply (spec 009): a subject, a plain text area, and what is
- * needed around them. Without a posting identity it asks for one first. The draft is plain text
+ * The editor for a new discussion or a reply (spec 009): the groups of the post (spec 024), a
+ * subject, a plain text area, and what is needed around them. Without a posting identity it asks for one first. The draft is plain text
  * and is never saved; leaving the editor with a changed draft asks before it is discarded.
  */
 export function ArticleEditor(props: ArticleEditorProps) {
@@ -105,22 +122,33 @@ export function ArticleEditor(props: ArticleEditorProps) {
       </section>
     )
   }
-  return <Editor {...props} signature={identity.data.signature ?? null} />
+  return <Editor {...props} serverId={serverId} signature={identity.data.signature ?? null} />
 }
 
 function Editor({
   groupId,
+  groupName,
   parentId,
   initialSubject,
   initialBody,
-  targetGroups,
+  initialGroups,
+  initialFollowupTo,
   moderated,
   onPosted,
   onClose,
+  serverId,
   signature,
-}: ArticleEditorProps & { signature: string | null }) {
+}: ArticleEditorProps & { serverId: number; signature: string | null }) {
   const textId = useId()
   const signatureId = useId()
+  const navigate = useNavigate()
+  const subscriptions = useSubscriptions()
+  const [groups, setGroups] = useState(initialGroups)
+  const [followupTo, setFollowupTo] = useState(initialFollowupTo)
+  // The groups known to be moderated: the one the editor was opened in, and those that were added.
+  const [moderatedGroups, setModeratedGroups] = useState<readonly string[]>(
+    moderated ? [groupName] : [],
+  )
   const [subject, setSubject] = useState(initialSubject)
   const [text, setText] = useState(initialBody)
   const [includeSignature, setIncludeSignature] = useState(true)
@@ -132,7 +160,11 @@ function Editor({
   const [confirmingDiscard, setConfirmingDiscard] = useState(false)
   const textArea = useRef<HTMLTextAreaElement | null>(null)
 
-  const changed = subject !== initialSubject || text !== initialBody
+  const changed =
+    subject !== initialSubject ||
+    text !== initialBody ||
+    groups.join(',') !== initialGroups.join(',') ||
+    followupTo !== initialFollowupTo
   // Read when a navigation begins, which can be right after the post was sent.
   const guarded = useRef(changed)
   useEffect(() => {
@@ -169,7 +201,28 @@ function Editor({
     setSending(false)
     if ('posted' in result) {
       guarded.current = false
-      onPosted(result.posted)
+      const { articleId, rootId, messageId, storedInGroupId } = result.posted
+      if (storedInGroupId === groupId && articleId != null && rootId != null) {
+        onPosted({ articleId, rootId, messageId })
+        return
+      }
+      // The post is not shown here (spec 024, "After sending").
+      const sentTo = `Sent to ${(draft.newsgroups ?? []).join(', ')}`
+      if (storedInGroupId != null && articleId != null) {
+        const thread = `/groups/${String(storedInGroupId)}/threads/${String(articleId)}`
+        toast.success(sentTo, {
+          duration: SENT_ELSEWHERE_MILLIS,
+          action: {
+            label: 'Open the thread',
+            onClick: () => {
+              void navigate(thread)
+            },
+          },
+        })
+      } else {
+        toast.success(sentTo)
+      }
+      onClose()
       return
     }
     setFailure(result.failure)
@@ -194,7 +247,15 @@ function Editor({
     if (Object.keys(found).length > 0) {
       return
     }
-    void send({ parentId, subject, body: text, includeSignature, messageId: null })
+    void send({
+      parentId,
+      newsgroups: groups,
+      followupTo,
+      subject,
+      body: text,
+      includeSignature,
+      messageId: null,
+    })
   }
 
   function tryAgain() {
@@ -213,6 +274,12 @@ function Editor({
 
   const leaving = blocker.state === 'blocked'
   const serverFailure = failure?.serverFailure ?? null
+  const toCurrentGroup = groups.includes(groupName)
+  const subscribedNames = subscriptions.data?.map((subscription) => subscription.name)
+  // Unknown while the subscriptions load; then nothing is said.
+  const noneSubscribed =
+    subscribedNames !== undefined && !groups.some((name) => subscribedNames.includes(name))
+  const toModerator = groups.some((name) => moderatedGroups.includes(name))
 
   return (
     <form
@@ -221,6 +288,32 @@ function Editor({
       onSubmit={submit}
       className="grid gap-4"
     >
+      <GroupsField
+        serverId={serverId}
+        groups={groups}
+        followupTo={followupTo}
+        error={fieldErrors.newsgroups ?? fieldErrors.followupTo}
+        onAdd={(name, addedIsModerated) => {
+          setGroups((list) => (list.includes(name) ? list : [...list, name]))
+          if (addedIsModerated) {
+            setModeratedGroups((names) => (names.includes(name) ? names : [...names, name]))
+          }
+        }}
+        onRemove={(name) => {
+          setGroups((list) => (list.length > 1 ? list.filter((group) => group !== name) : list))
+          // Replies cannot go to a group the post does not go to.
+          setFollowupTo((chosen) => (chosen === name ? null : chosen))
+        }}
+        onFollowupTo={setFollowupTo}
+      />
+      {!toCurrentGroup && (
+        <p role="status" className="text-sm break-words text-warning">
+          {/* The group name comes from the server and is shown as text only. */}
+          {`Your post will not appear in this ${parentId === null ? 'group' : 'thread'}, because it is not sent to ${groupName}.`}
+          {noneSubscribed &&
+            ' You do not read any of these groups, so you will not see your post in Wardroom.'}
+        </p>
+      )}
       <FormField
         label="Subject"
         value={subject}
@@ -263,11 +356,11 @@ function Editor({
           <Label htmlFor={signatureId}>Add my signature</Label>
         </div>
       )}
-      <p className="text-sm text-muted-foreground">
-        {/* Group names come from an article or the server and are shown as text only. */}
-        Posted to <span className="break-all text-foreground">{targetGroups.join(', ')}</span>
-        {moderated && <> · Your post is sent to the moderator and appears after approval</>}
-      </p>
+      {toModerator && (
+        <p className="text-sm text-muted-foreground">
+          Your post is sent to the moderator and appears after approval
+        </p>
+      )}
       {failure !== null && serverFailure === null && failure.fields.length === 0 && (
         <p role="alert" className="text-sm text-destructive">
           {failure.message}

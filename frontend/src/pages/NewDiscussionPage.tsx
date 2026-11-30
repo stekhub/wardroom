@@ -6,8 +6,9 @@ import { ReadingColumn } from '@/pages/ReadingColumn'
 import { ArticleEditor } from '@/posting/ArticleEditor'
 
 /**
- * The page a new discussion is written on (spec 009), `/groups/{id}/new`. The discussion is posted
- * to this group only. After sending, the owner lands on the thread page of the new discussion.
+ * The page a new discussion is written on (spec 009), `/groups/{id}/new`. The discussion starts
+ * with this group; the owner can change the groups (spec 024). After sending, the owner lands on
+ * the thread page of the new discussion, or on the group when the post did not go to it.
  */
 export function NewDiscussionPage() {
   const groupId = Number(useParams().groupId)
@@ -63,7 +64,9 @@ export function NewDiscussionPage() {
         parentId={null}
         initialSubject=""
         initialBody=""
-        targetGroups={[subscription.name]}
+        groupName={subscription.name}
+        initialGroups={[subscription.name]}
+        initialFollowupTo={null}
         moderated={subscription.postingStatus === 'MODERATED'}
         onPosted={(posted) => {
           void navigate(`${groupPath}/threads/${String(posted.articleId)}`)

@@ -15,8 +15,8 @@ import org.apache.james.mime4j.codec.EncoderUtil;
 import org.apache.james.mime4j.util.MimeUtil;
 
 /**
- * Builds the article that is sent for a post of the owner (spec 009, "The generated article"). It has no database
- * access and talks to no server.
+ * Builds the article that is sent for a post of the owner (spec 009, "The generated article"; spec 024). It has no
+ * database access and talks to no server.
  *
  * <p>Everything that goes into a header is cleaned of line breaks and other control characters first, so a value
  * cannot add a header.
@@ -47,7 +47,8 @@ final class ArticleComposer {
      *
      * @param name               the display name of the posting identity
      * @param email              the email address of the posting identity, of the form {@code local@domain}
-     * @param newsgroups         the groups the article is posted to
+     * @param newsgroups         the groups the article is posted to, in their order; each one a group name
+     * @param followupTo         the group replies are to go to, or {@code null} for no {@code Followup-To}
      * @param subject            the subject as the owner wrote it
      * @param messageId          the Message-ID with its angle brackets
      * @param date               when the article is sent
@@ -55,8 +56,8 @@ final class ArticleComposer {
      * @param body               the text as the owner wrote it, with the signature when one is sent
      * @param applicationVersion the version of Wardroom
      */
-    record Parts(String name, String email, List<String> newsgroups, String subject, String messageId, Instant date,
-                 String references, String body, String applicationVersion) {
+    record Parts(String name, String email, List<String> newsgroups, String followupTo, String subject,
+                 String messageId, Instant date, String references, String body, String applicationVersion) {
     }
 
     /**
@@ -85,6 +86,9 @@ final class ArticleComposer {
         List<String> headerLines = new ArrayList<>();
         headerLines.add(folded("From: " + from));
         headerLines.add("Newsgroups: " + String.join(",", parts.newsgroups()));
+        if (parts.followupTo() != null) {
+            headerLines.add("Followup-To: " + parts.followupTo());
+        }
         headerLines.add(folded("Subject: " + subject));
         headerLines.add("Message-ID: " + parts.messageId());
         headerLines.add("Date: " + RFC_5322_DATE.format(parts.date()));
@@ -150,36 +154,17 @@ final class ArticleComposer {
     }
 
     /**
-     * The groups a reply is posted to (spec 009, "Target groups"): those of {@code Followup-To} of the parent,
-     * otherwise those of its {@code Newsgroups}. Entries that are not group names are dropped.
-     *
-     * @param followupTo the value of the header of the parent, or {@code null}; untrusted text
-     * @param newsgroups the value of the header of the parent, or {@code null}; untrusted text
-     * @return the groups, without repetitions; empty when the parent names none that is valid
+     * @param groupName what the browser sent; untrusted text, or {@code null}
+     * @return whether this has the form of a group name, so that it can be written into a header
      */
-    static List<String> targetGroups(String followupTo, String newsgroups) {
-        List<String> ofFollowupTo = groupNames(followupTo);
-        return ofFollowupTo.isEmpty() ? groupNames(newsgroups) : ofFollowupTo;
+    static boolean isGroupName(String groupName) {
+        return groupName != null && NEWSGROUP_NAME.matcher(groupName).matches()
+                && !groupName.equalsIgnoreCase(POSTER);
     }
 
     /** @return whether the author asked for replies by email, with {@code Followup-To: poster} */
     static boolean repliesByEmailOnly(String followupTo) {
         return followupTo != null && followupTo.strip().equalsIgnoreCase(POSTER);
-    }
-
-    private static List<String> groupNames(String headerValue) {
-        List<String> groupNames = new ArrayList<>();
-        if (headerValue == null) {
-            return groupNames;
-        }
-        for (String entry : headerValue.split(",")) {
-            String groupName = entry.strip();
-            if (NEWSGROUP_NAME.matcher(groupName).matches() && !groupName.equalsIgnoreCase(POSTER)
-                    && !groupNames.contains(groupName)) {
-                groupNames.add(groupName);
-            }
-        }
-        return groupNames;
     }
 
     /** Removes line breaks and other control characters, and the spaces around what is left. */
