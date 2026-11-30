@@ -670,6 +670,34 @@ test('R replies to the selected article and C marks its thread as read and goes 
   expect(isBold(row(treeGrid, 'Lighthouse'))).toBe(false)
 })
 
+test('selecting another article while a reply is written asks before the draft is discarded', async () => {
+  backendForReading()
+  openAt('/groups/5')
+  const treeGrid = await tree()
+  await userEvent.click(row(treeGrid, 'Lighthouse'))
+  await userEvent.click(await within(articlePane()).findByRole('button', { name: 'Reply' }))
+  await userEvent.type(
+    await within(articlePane()).findByRole('textbox', { name: 'Text' }),
+    'My answer',
+  )
+
+  await userEvent.click(row(treeGrid, 'Harbour'))
+  let dialog = within(await screen.findByRole('alertdialog'))
+  expect(dialog.getByText('Discard draft?')).toBeVisible()
+  await userEvent.click(dialog.getByRole('button', { name: 'Keep writing' }))
+  expect(row(treeGrid, 'Lighthouse')).toHaveAttribute('aria-selected', 'true')
+  expect(
+    within(articlePane()).getByRole<HTMLTextAreaElement>('textbox', { name: 'Text' }).value,
+  ).toContain('My answer')
+
+  await userEvent.click(row(treeGrid, 'Harbour'))
+  dialog = within(await screen.findByRole('alertdialog'))
+  await userEvent.click(dialog.getByRole('button', { name: 'Discard' }))
+  expect(await within(articlePane()).findByText('Text of 1301')).toBeVisible()
+  expect(row(treeGrid, 'Harbour')).toHaveAttribute('aria-selected', 'true')
+  expect(within(articlePane()).queryByRole('form', { name: 'Reply' })).not.toBeInTheDocument()
+})
+
 test('"Mark as unread" in the article pane makes the row unread again', async () => {
   const state = backendForReading({ threads: { 1201: FOUR_ARTICLES } })
   openAt('/groups/5')

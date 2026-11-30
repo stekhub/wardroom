@@ -427,6 +427,58 @@ test('leaving an editor with a changed draft asks before it is discarded', async
   expect(window.location.pathname).toBe('/groups/5/threads/31')
 })
 
+test('collapsing the article a reply is written below asks before the draft is discarded', async () => {
+  backendForPosting()
+  openAt('/groups/5/threads/31')
+
+  // An untouched reply closes with its article, and "Reply" can be used again afterwards.
+  await openReply()
+  await userEvent.click(screen.getByRole('button', { name: 'Collapse' }))
+  expect(screen.queryByRole('form', { name: 'Reply' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Expand' }))
+
+  const editor = await openReply()
+  await userEvent.type(editor.getByRole('textbox', { name: 'Text' }), 'My answer')
+  await userEvent.click(screen.getByRole('button', { name: 'Collapse' }))
+  let dialog = within(await screen.findByRole('alertdialog'))
+  expect(dialog.getByText('Discard draft?')).toBeVisible()
+  await userEvent.click(dialog.getByRole('button', { name: 'Keep writing' }))
+  expect(screen.getByRole('textbox', { name: 'Text' })).toHaveValue(
+    'Ada Lovelace wrote:\n> First line\n> Second line\n\nMy answer',
+  )
+
+  await userEvent.click(screen.getByRole('button', { name: 'Collapse' }))
+  dialog = within(await screen.findByRole('alertdialog'))
+  await userEvent.click(dialog.getByRole('button', { name: 'Discard' }))
+  await waitFor(() => {
+    expect(screen.queryByRole('form', { name: 'Reply' })).not.toBeInTheDocument()
+  })
+  expect(screen.getByRole('button', { name: 'Expand' })).toBeVisible()
+})
+
+test('collapsing an article above the one a reply is written below asks as well', async () => {
+  backendForPosting({
+    articles: [testThreadArticle(31, null, 0), testThreadArticle(32, 31, 1)],
+  })
+  openAt('/groups/5/threads/31')
+
+  await waitFor(() => {
+    expect(screen.getAllByRole('button', { name: 'Reply' })).toHaveLength(2)
+  })
+  await userEvent.click(screen.getAllByRole('button', { name: 'Reply' })[1] as HTMLElement)
+  const editor = within(await screen.findByRole('form', { name: 'Reply' }))
+  await userEvent.type(editor.getByRole('textbox', { name: 'Text' }), 'My answer')
+
+  await userEvent.click(screen.getAllByRole('button', { name: 'Collapse' })[0] as HTMLElement)
+  const dialog = within(await screen.findByRole('alertdialog'))
+  await userEvent.click(dialog.getByRole('button', { name: 'Discard' }))
+
+  await waitFor(() => {
+    expect(screen.queryByRole('form', { name: 'Reply' })).not.toBeInTheDocument()
+  })
+  expect(screen.getAllByRole('button', { name: 'Expand' })).toHaveLength(1)
+})
+
 // Errors
 
 test('a post the server does not take shows its message and a hint for each kind of failure', async () => {
@@ -635,6 +687,54 @@ test('a group is added from the suggestions, with the keyboard or the pointer', 
   await userEvent.clear(addField)
   await userEvent.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}')
   expect(groupsOf(editor)).toEqual(['example.talk'])
+})
+
+test('with one group left, no group for the replies is sent', async () => {
+  const backend = backendForPosting({ groupList: GROUP_LIST })
+  openAt('/groups/5/new')
+  const editor = within(await screen.findByRole('form', { name: 'New discussion' }))
+  await addGroup(editor, 'oth', 'example.other')
+  // The group that stays is chosen for the replies.
+  await userEvent.selectOptions(
+    editor.getByRole('combobox', { name: 'Follow-ups to' }),
+    'example.talk',
+  )
+
+  await userEvent.click(editor.getByRole('button', { name: 'Remove example.other' }))
+
+  expect(editor.queryByRole('combobox', { name: 'Follow-ups to' })).not.toBeInTheDocument()
+  await userEvent.type(editor.getByRole('textbox', { name: 'Subject' }), 'Hello')
+  await userEvent.type(editor.getByRole('textbox', { name: 'Text' }), 'Text')
+  await userEvent.click(editor.getByRole('button', { name: 'Send' }))
+  await waitFor(() => {
+    expect(backend.drafts).toHaveLength(1)
+  })
+  expect(backend.drafts[0]).toMatchObject({ newsgroups: ['example.talk'], followupTo: null })
+})
+
+test('groups that take posts are suggested also when many others match first', async () => {
+  // Fifteen groups without posting come first in the list of the server, then twelve that take posts.
+  const groupList = [
+    ...Array.from({ length: 15 }, (_, index) =>
+      testGroup(100 + index, `example.a.readonly${String(index).padStart(2, '0')}`, {
+        postingStatus: 'NOT_ALLOWED',
+      }),
+    ),
+    ...Array.from({ length: 12 }, (_, index) =>
+      testGroup(200 + index, `example.b.open${String(index).padStart(2, '0')}`),
+    ),
+  ]
+  backendForPosting({ groupList })
+  openAt('/groups/5/new')
+  const editor = within(await screen.findByRole('form', { name: 'New discussion' }))
+
+  await userEvent.type(editor.getByRole('combobox', { name: 'Newsgroup' }), 'example.')
+
+  const options = await editor.findAllByRole('option')
+  // Ten at most are shown.
+  expect(options.map((option) => option.textContent)).toEqual(
+    Array.from({ length: 10 }, (_, index) => `example.b.open${String(index).padStart(2, '0')}`),
+  )
 })
 
 test('"Follow-ups to" is offered from two groups on and goes back to "None" when its group is removed', async () => {

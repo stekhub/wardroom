@@ -24,7 +24,7 @@ class SettingsTest {
 
     private static final String DEFAULTS = "{\"syncIntervalMinutes\": 15, \"initialDepth\": 500,"
             + " \"groupListIntervalHours\": 24, \"cacheLimitEnabled\": true, \"maxCacheSizeGb\": 5,"
-            + " \"hideBinaryGroups\": true}";
+            + " \"hideBinaryGroups\": true, \"updateCheckEnabled\": true}";
 
     @Autowired
     MockMvcTester mvc;
@@ -190,7 +190,7 @@ class SettingsTest {
     @Test
     void aMissingValueIsRejected() {
         assertThat(browser.put("/api/settings", "{\"syncIntervalMinutes\": 15, \"initialDepth\": 500,"
-                + " \"cacheLimitEnabled\": true, \"maxCacheSizeGb\": 5, \"hideBinaryGroups\": true}"))
+                + " \"cacheLimitEnabled\": true, \"maxCacheSizeGb\": 5, \"hideBinaryGroups\": true, \"updateCheckEnabled\": true}"))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson().extractingPath("$.errors[0].field").isEqualTo("groupListIntervalHours");
     }
@@ -217,7 +217,7 @@ class SettingsTest {
     private static String body(int syncIntervalMinutes, int initialDepth, int groupListIntervalHours,
             boolean cacheLimitEnabled, int maxCacheSizeGb) {
         return ("{\"syncIntervalMinutes\": %d, \"initialDepth\": %d, \"groupListIntervalHours\": %d,"
-                + " \"cacheLimitEnabled\": %s, \"maxCacheSizeGb\": %d, \"hideBinaryGroups\": true}")
+                + " \"cacheLimitEnabled\": %s, \"maxCacheSizeGb\": %d, \"hideBinaryGroups\": true, \"updateCheckEnabled\": true}")
                 .formatted(syncIntervalMinutes, initialDepth, groupListIntervalHours, cacheLimitEnabled,
                         maxCacheSizeGb);
     }

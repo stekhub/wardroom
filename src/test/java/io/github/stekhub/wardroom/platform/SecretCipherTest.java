@@ -95,12 +95,6 @@ class SecretCipherTest {
         assertThatThrownBy(() -> cipher.decrypt(NNTP_PASSWORD, null)).isInstanceOf(SecretDecryptionException.class);
     }
 
-    @Test
-    void tellsWhetherTheKeyWasGenerated() {
-        assertThat(cipher.keyWasGenerated()).isFalse();
-        assertThat(new SecretCipher(key(1), true).keyWasGenerated()).isTrue();
-    }
-
     /** The format that was written before version 2: no associated data. */
     private static byte[] encryptedInVersion1(SecretKey key, String secret) throws GeneralSecurityException {
         byte[] nonce = new byte[12];

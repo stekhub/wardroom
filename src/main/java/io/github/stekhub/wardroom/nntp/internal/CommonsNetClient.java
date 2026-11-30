@@ -158,10 +158,11 @@ final class CommonsNetClient implements NntpClient {
         String command = "AUTHINFO USER";
         int responseCode;
         try {
-            responseCode = wireClient.authinfoUser(serverSettings.username());
+            // Both are sent as UTF-8 (RFC 4643, section 2.3), like every other text that goes to the server.
+            responseCode = wireClient.authinfoUser(WireText.encode(serverSettings.username()));
             if (responseCode == PASSWORD_REQUIRED) {
                 command = "AUTHINFO PASS";
-                responseCode = wireClient.authinfoPass(serverSettings.password());
+                responseCode = wireClient.authinfoPass(WireText.encode(serverSettings.password()));
             }
         } catch (IOException e) {
             throw failure(e, command);

@@ -525,6 +525,30 @@ test('the refresh button starts a refresh', async () => {
   expect(await screen.findByText('Fetching the group list… 0 groups received')).toBeVisible()
 })
 
+test('a refresh that ends before its status is asked for still shows the new groups', async () => {
+  backendLoggedIn()
+  let refreshed = false
+  server.use(
+    http.post(REFRESH_PATH, () => {
+      // A small server: the refresh is over at once and is never seen running.
+      refreshed = true
+      return new HttpResponse(null, { status: 202 })
+    }),
+    http.get(REFRESH_PATH, () =>
+      HttpResponse.json(
+        refreshed ? { ...IDLE_REFRESH, refreshedAt: 1_795_000_060_000 } : IDLE_REFRESH,
+      ),
+    ),
+  )
+  groupsAnswer(() => pageOf([testGroup(1, refreshed ? 'alt.new' : 'alt.old')]))
+  openAt('/discover')
+  await screen.findByText('alt.old')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Refresh the group list' }))
+
+  expect(await screen.findByText('alt.new')).toBeVisible()
+})
+
 test('a refresh that is refused for invalid credentials leads to the server settings', async () => {
   let credentialsInvalid = false
   backendLoggedIn()

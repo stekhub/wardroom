@@ -52,7 +52,8 @@ final class FlowedText {
         while (stuffed(rest).length() > LINE_LENGTH) {
             int longestPart = LINE_LENGTH - (stuffed(rest).length() - rest.length());
             int breakAt = rest.lastIndexOf(' ', longestPart - 1);
-            if (breakAt <= 0) {
+            // "-- " alone on a line is the signature separator, so a line is never broken right after it.
+            if (breakAt <= 0 || rest.substring(0, breakAt + 1).equals(SIGNATURE_SEPARATOR)) {
                 // A word that is longer than a line is not broken; the line ends after it.
                 breakAt = rest.indexOf(' ', longestPart);
             }

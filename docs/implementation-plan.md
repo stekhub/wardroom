@@ -30,7 +30,7 @@ The order in which the MVP is built, and the status of each step. Each step is o
 | 22 | Full-text search | Spec 016 | Done |
 | 23 | Classic view | Spec 019; spec 008 | Done |
 | 24 | Choosing the groups of a post | Spec 024; spec 009 | Done |
-| 25 | Release 1.0 | Spec 025; ADR 0004; CONTRIBUTING | Not started |
+| 25 | Release 1.0 | Spec 025; ADR 0004; CONTRIBUTING | In review |
 | 26 | Windows app (after 1.0) | Spec 026; ADR 0036, 0037 | Not started |
 | 27 | Installable web app (after 1.0) | Spec 017 | Not started |
 | 28 | Notifications (after 1.0) | Spec 018 | Not started |
@@ -349,6 +349,69 @@ Decided by the owner on 2026-11-26:
 ## Notes
 
 Progress notes, deviations and findings, newest first.
+
+**Step 25, release 1.0 (2026-11-30)**
+
+Built:
+
+- The update hint of spec 025: the new module `updates` with the daily check, the endpoints `GET /api/update` and `POST /api/update/dismiss`, the setting "Check for new versions", the dots on the settings button and on "About", and the line with "Release notes" and "Dismiss". The owner approved the points 9 and 10 of the spec on 2026-11-30.
+- `UpgradeTest`: for each released version (0.9.0, 0.10.0, 0.11.0, 0.12.0), a database with the schema of that version and representative data is upgraded as the startup does it. The data, the backup, the search index and the foreign keys are checked (ADR 0004).
+- The user guide was checked against the application: the keys, the names of settings and buttons, the log lines. Changed: the update hint and what the check sends are new; the contents list names "Posting to several groups"; the example for `JAVA_OPTS` under "Memory" has the option `-XX:TieredStopAtLevel=1` of the image.
+- The version is `1.0.0-SNAPSHOT`. The release of 1.0.0 itself follows when the owner asks for it.
+
+Decisions: 9 points were added by the AI assistant while implementing, open to a veto; they are under "Changes" in spec 025.
+
+Bugs found in a review of the code base, asked for by the owner with this step, and fixed:
+
+1. The field "Newsgroup" of the editor asked the server for 10 groups and then left out the ones without posting and the ones already chosen. With many such groups in front, a group that takes posts was not suggested. It now asks for 100 and shows the first 10 that can be added.
+2. "Follow-ups to" kept its group when only one group was left. The choice was no longer shown, but the post still got a `Followup-To` header. It is now cleared.
+3. The date view of a group was kept when the address changed to the same day of another group, with the range of the first group. It now starts anew for another group.
+4. An ID in an address beyond the range of the database IDs was read as another ID: `/api/groups/4294967297` was answered as `/api/groups/1`. Only the owner can send such a request, so nothing was exposed. Such an ID in an address is now answered with `404`, and in the request body of an ignore rule or a post with `400` or `404`. Of the query parameters, `after` of "next unread" was missed; see point 6.
+5. The user guide: the two points named above.
+
+The review, honestly: read in full were the NNTP client, the synchronization of a group and its repository, the thread list queries and the cursor, the posting service, the extraction of article content, the cache cleanup, the search query, the login throttling, the unsubscribe cleanup, and in the frontend the editor, the field of the groups, the state of the thread lists, the group page and the first half of the classic view. The rest was searched for patterns only: timers and listeners without cleanup, narrowed IDs, state that is kept between groups. No defect was found in the parts that were read in full, apart from the points above.
+
+Bugs found in a second review, asked for by the owner on the same day, and fixed:
+
+6. The query parameter `after` of `GET /api/groups/{id}/threads/next-unread` was narrowed to 32 bits, as the IDs of point 4 were: `after=4294967297` was read as article 1. It is now answered with `400`, like an article that does not exist. `rangeId` is compared as it is and was not affected.
+7. A post could get a signature separator in the middle of its text. A line that starts with `-- ` and goes on with a word longer than a line, such as an address, was broken right after `-- `. A reader takes a line `-- ` as the start of the signature and shows the rest dimmed, and a reply leaves it out. Such a line is no longer broken there.
+8. The username and the password of the NNTP login were sent as ISO-8859-1. A character outside of it, such as `€`, was sent as `?`, and a character such as `ü` as one byte, where RFC 4643 asks for UTF-8. So a login with such a password failed. Both are now sent as UTF-8, like group names and Message-IDs. A server that expects ISO-8859-1 for a password with such characters is no longer served; no such server is known.
+9. A reply that was being written could be lost without the question "Discard draft?" that spec 009 asks for. On the thread page, collapsing the article of the reply, or an article above it, took the editor away; a click on the line of a level is enough. In the classic view, selecting another article in the tree did the same. Both now ask first when the draft was changed; an untouched reply closes without a question, as "Cancel" does. The question is the dialog the editor had already (`src/posting/draftGuard.ts`).
+
+The second review, honestly: this time read in full were the load of older articles and the jump to date, the synchronization again, the connection pool, the readers of the NNTP answers and the NNTP client again, all of `auth`, `server`, `groups`, `ignoring`, `settings` and `platform`, the threading (`ThreadService`, `ThreadGraph`, `ThreadRepository`), the thread list service, the content of articles, the search, the composing of a post, and in the frontend the API client, the text rules, the display of an article, the thread page with its articles, the date view, the thread list, quoting, the states of posting, ignoring, subscriptions and search, the leaving page, and most of the classic view. Not read again: the posting service, the extraction of article content, the thread list queries, the cache cleanup, the `updates` module, the editor and the field of the groups. Not read in full at all: the forms of the server, of two-factor authentication, of the account and of the preferences, the discover page, the sidebar, the split of the classic view and the group icons.
+
+Bugs found in a third review, asked for by the owner on the same day, and fixed. It read what the second one had left out, and found nothing in the backend:
+
+10. In the section "Synchronization", a maximum cache size that broke its rule kept the form from being saved once "Limit the cache size" was switched off: the field was hidden, and so was its error, and "Save" did nothing. Switching the limit off now puts such a value back to the stored one.
+11. On the discover page, a refresh of the group list that ended before its status was asked for once left the old list on the page, because the page never saw it running. A small server answers that fast. The list is now also loaded again when the time of the last refresh changes, which covers a refresh in the background as well.
+
+The third review, honestly: read in full were the parts the second review named as not read again and as not read in full, and with them the login page, the first-run wizard, the group page, the page of a new discussion, the form of the posting identity, the date picker, the QR code, the settings sections "Ignored" and "About", the state of the subscriptions, of the group list, of the view, of the theme, of the keyboard shortcuts and of the update hint, "next unread", the notice about rejected credentials and the message of the connection test. Still not read in full: the group icon table and its symbols, the menu of the sort order, the list of keyboard shortcuts and its dialog, and the components of shadcn/ui. The search field and the results page were not read again.
+
+The tests were reviewed on the same day, on the question whether each one can fail for a reason of its own. The names of all tests and the number of their checks were gone through, and the tests that looked doubtful were read; not every test was read line by line. No test is without a check. Three were removed:
+
+- `LatestReleaseClientTest.theAddressComesFromTheConfiguration` read back a value the test itself had put into a record.
+- `SecretCipherTest.tellsWhetherTheKeyWasGenerated` read back an argument of the constructor. What follows from a generated key is tested in `TwoFactorKeyStartupTest` and `ServerStartupTest`.
+- `LoginThrottleTest.stateIsGoneWithTheAccount` checked the stand-in of the test for the account row, not the throttle. The real case is `LoginProtectionTest.throttlingStateIsRemovedWithTheAccount`.
+
+Kept, and for the owner to decide: the 8 tests of `CommonsNetSpikeTest` check the library and not Wardroom, and what Wardroom needs of it is also covered by the tests of the adapter. They are the record of the library spike of step 2 and were kept on purpose.
+
+Noticed in the second review and not changed, because the specifications say so. The owner moved both to "Deferred beyond the MVP" in the [open questions](open-questions.md) on the same day:
+
+- A high watermark below the end of the newest synchronized range counts as a renumbered group, and the cached articles and the read state of the group are removed (spec 005). A provider with several machines behind one name can report a slightly lower high watermark on one of them for a moment.
+- The current password is checked without throttling when the password is changed and in the settings of two-factor authentication. Only somebody with a session can ask, and every check costs one password hash.
+
+Findings:
+
+- A build with a version such as `1.0.0-SNAPSHOT` does not check for updates, so the hint can only be tried with a jar of a release version, or in the tests.
+- `PostingController` does not validate its draft with Bean Validation; the rules are in `PostingService`. The check of the parent ID is there as well.
+
+Checks:
+
+- `mvnw verify` passes with 864 backend tests and 387 frontend tests; 92 backend tests and 13 frontend tests are new, and 3 backend tests were removed.
+- The login with UTF-8 and the question "Discard draft?" were tried against a real server by the owner, who confirmed both on 2026-11-30.
+- Tried by hand with the built jar on a scratch instance, which was told that it is version 0.99.0 and asked a local file in place of GitHub: the check ran 5 minutes after the start and found 1.0.0; the line, "Release notes", the two dots and the tooltip, in both themes; "Dismiss" hid them, also after a reload.
+- Tried by hand: the jar of the release 0.9.0 created an account and changed a setting in an empty data directory; the new jar then started on it, wrote the backup `wardroom-0.9.0-schema13-….db`, applied 7 migrations, and the session and the setting were still there.
+- Not tried by hand: the check against GitHub itself, which only a release build makes; an upgrade of a database with groups and articles, which the scratch instance cannot get without a server (covered by `UpgradeTest`); a screen reader.
 
 **Release 0.12.0 (2026-11-30)**
 

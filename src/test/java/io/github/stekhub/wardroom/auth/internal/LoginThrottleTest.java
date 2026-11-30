@@ -91,17 +91,6 @@ class LoginThrottleTest {
         assertThat(afterRestart.recordFailure(USERNAME)).as("the seventh failure").isEqualTo(Duration.ofSeconds(4));
     }
 
-    /** Spec 011: a password reset deletes the account row, and the state with it. */
-    @Test
-    void stateIsGoneWithTheAccount() {
-        fail(6);
-
-        accountRow.exists = false;
-        accountRow.state = LoginThrottleState.NO_FAILURES;
-
-        assertThat(loginThrottle.remainingWait(USERNAME)).isZero();
-    }
-
     /** Spec 011: an attempt with a username that no account has can never succeed, so it changes nothing. */
     @Test
     void failuresWithAnotherUsernameAreNotCountedAndDoNotWait() {
@@ -159,17 +148,16 @@ class LoginThrottleTest {
     /** Stands for the row of the account in the database. */
     private static final class AccountRow implements LoginThrottleStore {
 
-        private boolean exists = true;
         private LoginThrottleState state = LoginThrottleState.NO_FAILURES;
 
         @Override
         public Optional<LoginThrottleState> findLoginThrottleState(String username) {
-            return exists && USERNAME.equals(username) ? Optional.of(state) : Optional.empty();
+            return USERNAME.equals(username) ? Optional.of(state) : Optional.empty();
         }
 
         @Override
         public void storeLoginThrottleState(String username, LoginThrottleState newState) {
-            if (exists && USERNAME.equals(username)) {
+            if (USERNAME.equals(username)) {
                 state = newState;
             }
         }

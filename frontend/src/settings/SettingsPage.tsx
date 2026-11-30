@@ -6,6 +6,8 @@ import { UNEXPECTED_ERROR } from '@/api/problem'
 import { useShowLoginPage } from '@/auth/authState'
 import { PageHeader } from '@/pages/PageHeader'
 import { SETTINGS_SECTIONS } from '@/settings/sections'
+import { UpdateDot } from '@/updates/UpdateDot'
+import { useAvailableVersion } from '@/updates/updateState'
 
 const navigationEntry =
   'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:shrink-0'
@@ -16,6 +18,8 @@ const navigationEntry =
  */
 export function SettingsPage() {
   const showLoginPage = useShowLoginPage()
+  // Opening the settings asks for the available version again (spec 025).
+  const update = useAvailableVersion(true)
 
   async function logOut() {
     const { response } = await api.POST('/api/auth/logout')
@@ -42,6 +46,14 @@ export function SettingsPage() {
                 >
                   <section.icon />
                   {section.title}
+                  {section.path === 'about' && update !== null && (
+                    <>
+                      <UpdateDot />
+                      <span className="sr-only">
+                        {` (Wardroom ${update.availableVersion ?? ''} is available)`}
+                      </span>
+                    </>
+                  )}
                 </NavLink>
               </li>
             ))}

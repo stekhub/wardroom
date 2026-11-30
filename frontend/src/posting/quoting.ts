@@ -21,6 +21,12 @@ export const MANY_GROUPS = 4
 /** "Add group" suggests this many groups at most. */
 export const MAX_SUGGESTIONS = 10
 
+/**
+ * How many groups are asked for to find the suggestions. More than are shown: the groups that
+ * take no posts and the ones that are chosen already are left out afterwards.
+ */
+export const SUGGESTIONS_ASKED_FOR = 100
+
 /** The subject of a reply: "Re: " and the subject of the parent without its reply prefixes. */
 export function replySubject(parentSubject: string | null | undefined): string {
   return `Re: ${(parentSubject ?? '').replace(REPLY_PREFIXES, '').trim()}`

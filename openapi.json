@@ -291,11 +291,15 @@
           "articleId" : {
             "description" : "For AUTHOR and THREAD: an article by the author, or any article or stub of the thread",
             "format" : "int64",
+            "maximum" : 2147483647,
+            "minimum" : -2147483648,
             "type" : "integer"
           },
           "groupId" : {
             "description" : "For GROUP: the group, which must not be subscribed. For SUBJECT: the subscribed group the rule is for; without it the rule is for all groups",
             "format" : "int64",
+            "maximum" : 2147483647,
+            "minimum" : -2147483648,
             "type" : "integer"
           },
           "kind" : {
@@ -821,9 +825,13 @@
             "description" : "How often all subscribed groups are synchronized, in minutes; 5 to 1440",
             "format" : "int32",
             "type" : "integer"
+          },
+          "updateCheckEnabled" : {
+            "description" : "Whether Wardroom asks once a day for the latest release (spec 025)",
+            "type" : "boolean"
           }
         },
-        "required" : [ "cacheLimitEnabled", "groupListIntervalHours", "hideBinaryGroups", "initialDepth", "maxCacheSizeGb", "syncIntervalMinutes" ],
+        "required" : [ "cacheLimitEnabled", "groupListIntervalHours", "hideBinaryGroups", "initialDepth", "maxCacheSizeGb", "syncIntervalMinutes", "updateCheckEnabled" ],
         "type" : "object"
       },
       "SetupRequest" : {
@@ -1124,6 +1132,29 @@
           }
         },
         "required" : [ "enabled", "recoveryCodesLeft" ],
+        "type" : "object"
+      },
+      "Update" : {
+        "properties" : {
+          "availableVersion" : {
+            "description" : "The newer version, for example 1.1.0; null when no newer version is known, it was dismissed, or the check is switched off",
+            "type" : "string"
+          },
+          "releaseNotesUrl" : {
+            "description" : "The address of the release notes of that version; null with it",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "UpdateDismissal" : {
+        "properties" : {
+          "version" : {
+            "description" : "The version to hide the hint for, for example 1.1.0",
+            "type" : "string"
+          }
+        },
+        "required" : [ "version" ],
         "type" : "object"
       }
     }
@@ -3090,6 +3121,57 @@
         },
         "summary" : "Lists the subscribed groups by name, with their unread counts",
         "tags" : [ "Subscriptions" ]
+      }
+    },
+    "/api/update" : {
+      "get" : {
+        "operationId" : "getUpdate",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Update"
+                }
+              }
+            },
+            "description" : "The newer version, or null values"
+          }
+        },
+        "summary" : "Returns the newer version of Wardroom that is available, if any",
+        "tags" : [ "Updates" ]
+      }
+    },
+    "/api/update/dismiss" : {
+      "post" : {
+        "operationId" : "dismissUpdate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateDismissal"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "The hint is hidden"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The text is not a version"
+          }
+        },
+        "summary" : "Hides the hint until a still newer version is released",
+        "tags" : [ "Updates" ]
       }
     }
   },

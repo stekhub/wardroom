@@ -22,7 +22,7 @@ Asked for by the owner on 2026-11-24. Proposed by the AI assistant in the implem
 7. A failed check is logged once and tried again the next day, without a message in the browser.
 8. Once notifications exist ([spec 018](../018-notifications/spec.md), after 1.0), a new version can also be sent there. Not part of this spec.
 
-Added by the AI assistant, open to a veto by the owner:
+Added by the AI assistant and approved by the owner on 2026-11-30:
 
 9. The first check runs 5 minutes after the start, so a restart loop does not send a request each time, then every 24 hours.
 10. The link to the release notes is built by Wardroom from the version, not taken from the answer of GitHub.
@@ -112,3 +112,17 @@ Added by the AI assistant, open to a veto by the owner:
 1. Module `updates` with the scheduled check, the version comparison and the endpoints; the setting; update `openapi.json`.
 2. Frontend: the dots, the line and the setting in the section "About".
 3. Update the UI concept, the data model and the user guide, with what the check sends and how to update.
+
+## Changes
+
+Made while the step was implemented, on 2026-11-30. Added by the AI assistant, open to a veto by the owner:
+
+1. The setting is the field `updateCheckEnabled` of the settings, next to the other fields, which are not nested either. The table of the API contracts calls it `update.checkEnabled`.
+2. The answer to a dismissal that is not a version names the field `version`, as the other field errors do.
+3. A build whose version is not of the form `1.2.3`, such as `1.1.0-SNAPSHOT`, counts as a development build and does not check.
+4. The schedule looks once a minute whether a check is due. When the setting is switched on, the check is due at once, but not before the 5 minutes after the start have passed.
+5. The request also sends `Accept: application/vnd.github+json` and `Accept-Encoding`, which every such request has. At most 1 MB of the answer is read.
+6. A redirect is not followed and counts as a failed check.
+7. The section "About" has the link "How to update" to the part of the user guide.
+8. The timeout is a configuration property, so that the tests do not wait 10 seconds.
+9. For a screen reader, the settings button is named "Settings · Wardroom {version} is available", and "About" in the section navigation has the hidden text "(Wardroom {version} is available)". The dot itself is decoration.

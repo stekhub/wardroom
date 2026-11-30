@@ -1,5 +1,7 @@
 package io.github.stekhub.wardroom.settings;
 
+import java.util.Optional;
+
 /** The settings the owner edits on the settings page, for the modules that work with them. */
 public interface Settings {
 
@@ -17,4 +19,16 @@ public interface Settings {
      *         owner switched it off
      */
     boolean hideBinaryGroups();
+
+    /**
+     * @return whether Wardroom asks once a day for the latest release (spec 025), read for every call. It does
+     *         unless the owner switched it off
+     */
+    boolean updateCheckEnabled();
+
+    /** @return the version whose update hint the owner dismissed (spec 025), if any, read for every call */
+    Optional<String> dismissedUpdateVersion();
+
+    /** Stores the version whose update hint the owner dismissed, in place of an earlier one. */
+    void dismissUpdateVersion(String version);
 }

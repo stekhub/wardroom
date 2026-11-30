@@ -271,6 +271,25 @@ class CommonsNetNntpConnectorTest {
         }
 
         @Test
+        void usernameAndPasswordAreSentAsUtf8() {
+            String username = "jörg";
+            String password = "pässwort-€-密";
+            tlsServer.on("AUTHINFO USER").reply("381 Password required");
+            tlsServer.on("AUTHINFO PASS").reply("281 Welcome");
+
+            connector.connect(new NntpServerSettings(1, "localhost", tlsServer.port(), NntpTlsMode.IMPLICIT,
+                    username, password, 4)).close();
+
+            assertThat(tlsServer.commands()).contains("AUTHINFO USER " + asTheServerReadsIt(username),
+                    "AUTHINFO PASS " + asTheServerReadsIt(password));
+        }
+
+        /** The mock server reads every byte as one ISO-8859-1 character. */
+        private static String asTheServerReadsIt(String text) {
+            return new String(text.getBytes(StandardCharsets.UTF_8), StandardCharsets.ISO_8859_1);
+        }
+
+        @Test
         void serverThatNeedsNoPasswordIsAccepted() {
             tlsServer.on("AUTHINFO USER").reply("281 Welcome");
 

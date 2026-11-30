@@ -77,8 +77,10 @@ function SynchronizationForm({ settings }: { settings: Settings }) {
     handleSubmit,
     setError,
     setValue,
+    getValues,
     control,
     reset,
+    resetField,
     formState: { errors, isDirty, isSubmitting },
   } = useForm<SettingsForm>({
     resolver: zodResolver(settingsForm),
@@ -147,6 +149,14 @@ function SynchronizationForm({ settings }: { settings: Settings }) {
             checked={cacheLimitEnabled}
             onCheckedChange={(checked) => {
               setValue('cacheLimitEnabled', checked === true, { shouldDirty: true })
+              // The field of the size is hidden now. A value in it that breaks the rule would keep
+              // the form from being saved without a word, so it goes back to the stored one.
+              const sizeIsValid = settingsForm.shape.maxCacheSizeGb.safeParse(
+                getValues('maxCacheSizeGb'),
+              ).success
+              if (checked !== true && !sizeIsValid) {
+                resetField('maxCacheSizeGb')
+              }
             }}
           />
           <Label htmlFor={cacheLimitEnabledId}>Limit the cache size</Label>

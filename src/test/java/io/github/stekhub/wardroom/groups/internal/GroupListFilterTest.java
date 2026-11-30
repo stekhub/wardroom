@@ -32,7 +32,7 @@ class GroupListFilterTest {
 
     private static final String SETTINGS = "{\"syncIntervalMinutes\": 15, \"initialDepth\": 500,"
             + " \"groupListIntervalHours\": 24, \"cacheLimitEnabled\": true, \"maxCacheSizeGb\": 5,"
-            + " \"hideBinaryGroups\": %s}";
+            + " \"hideBinaryGroups\": %s, \"updateCheckEnabled\": true}";
 
     @Autowired
     MockMvcTester mvc;

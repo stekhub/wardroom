@@ -9,7 +9,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { Group } from '@/groups/groupListState'
 import { cn } from '@/lib/utils'
-import { MAX_GROUPS, MAX_SUGGESTIONS, MANY_GROUPS } from '@/posting/quoting'
+import { MANY_GROUPS, MAX_GROUPS, MAX_SUGGESTIONS, SUGGESTIONS_ASKED_FOR } from '@/posting/quoting'
 
 /** How long the owner has stopped typing before the group list is searched. */
 const SEARCH_DELAY_MILLIS = 250
@@ -69,7 +69,7 @@ export function GroupsField({
     queryFn: async (): Promise<Group[]> => {
       // The search of the discover page: without binary and ignored groups (spec 022).
       const { data, response } = await api.GET('/api/servers/{serverId}/groups', {
-        params: { path: { serverId }, query: { q: searched, size: MAX_SUGGESTIONS } },
+        params: { path: { serverId }, query: { q: searched, size: SUGGESTIONS_ASKED_FOR } },
       })
       if (data === undefined) {
         throw new Error(`Unexpected answer ${String(response.status)} to the group search`)
@@ -82,9 +82,9 @@ export function GroupsField({
   const suggestions =
     typed.trim() === '' || searched === ''
       ? []
-      : (found.data ?? []).filter(
-          (group) => group.postingStatus !== 'NOT_ALLOWED' && !groups.includes(group.name),
-        )
+      : (found.data ?? [])
+          .filter((group) => group.postingStatus !== 'NOT_ALLOWED' && !groups.includes(group.name))
+          .slice(0, MAX_SUGGESTIONS)
   const shown = open && typed.trim() !== '' && typed.trim() === searched && found.data !== undefined
   const active = suggestions[Math.min(activeIndex, suggestions.length - 1)]
 
