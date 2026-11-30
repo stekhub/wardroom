@@ -132,6 +132,10 @@ class PostingService {
 
         String references = null;
         if (draft.parentId() != null) {
+            if (draft.parentId() != draft.parentId().intValue()) {
+                // An ID no row can have; narrowed, it would name another article.
+                throw new ParentNotFoundException();
+            }
             Parent parent = postingRepository.findParent(draft.parentId())
                     .orElseThrow(ParentNotFoundException::new);
             if (parent.stub() || parent.rawHeaders() == null) {

@@ -18,6 +18,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { scrollBehavior, useShortcuts } from '@/keyboard/shortcuts'
 import { cn } from '@/lib/utils'
 import { ArticleEditor, type PostedHere } from '@/posting/ArticleEditor'
+import { afterDraft } from '@/posting/draftGuard'
 import {
   quotedReply,
   repliesByEmailOnly,
@@ -84,6 +85,20 @@ function rowsOf(articles: ThreadArticle[]): Row[] {
     row.replyCount = replyCounts[index] ?? 0
   })
   return rows
+}
+
+/** Whether the article is the other one or one of the articles that one answers, on any level. */
+function isSelfOrAbove(articles: ThreadArticle[], articleId: number, otherId: number): boolean {
+  const byId = new Map(articles.map((article) => [article.id, article]))
+  let current = byId.get(otherId)
+  // Stored links never form a cycle; the walk still ends after as many steps as there are articles.
+  for (let steps = 0; current !== undefined && steps <= articles.length; steps++) {
+    if (current.id === articleId) {
+      return true
+    }
+    current = current.parentId == null ? undefined : byId.get(current.parentId)
+  }
+  return false
 }
 
 /** What replying needs to know about the group of the page (spec 009). */
@@ -171,7 +186,26 @@ export function ThreadArticles({
   const [replyRequestId, setReplyRequestId] = useState<number | null>(null)
   const articleList = useRef<HTMLOListElement | null>(null)
 
+  /**
+   * Collapses or expands an article. Collapsing the article a reply is written below, or one above
+   * it, takes the editor away: a changed draft is asked about first (spec 009, "Drafts").
+   */
   function toggle(articleId: number) {
+    const hidesTheReply =
+      replyingToId !== null &&
+      !collapsedIds.has(articleId) &&
+      isSelfOrAbove(thread.articles, articleId, replyingToId)
+    if (hidesTheReply) {
+      afterDraft(() => {
+        setReplyingToId(null)
+        toggleNow(articleId)
+      })
+    } else {
+      toggleNow(articleId)
+    }
+  }
+
+  function toggleNow(articleId: number) {
     setCollapsedIds((collapsed) => {
       const changed = new Set(collapsed)
       if (!changed.delete(articleId)) {

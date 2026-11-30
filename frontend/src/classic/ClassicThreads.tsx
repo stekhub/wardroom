@@ -13,6 +13,7 @@ import { useReloadSubscriptions } from '@/groups/subscriptionState'
 import { useNextUnread } from '@/keyboard/nextUnread'
 import { scrollBehavior, useShortcuts } from '@/keyboard/shortcuts'
 import { cn } from '@/lib/utils'
+import { afterDraft } from '@/posting/draftGuard'
 import { openThreadQuery, useOpenThread } from '@/threads/openThread'
 import { ThreadActions, ThreadNotices } from '@/threads/ThreadParts'
 import { ThreadArticles } from '@/threads/ThreadArticles'
@@ -281,9 +282,18 @@ export function ClassicThreads({
     if (row.articleId === null) {
       return
     }
-    focusActiveRow.current = focus
-    setActiveKey(row.key)
-    setSelection({ rootId: row.rootId, articleId: row.articleId })
+    const articleId = row.articleId
+    const show = () => {
+      focusActiveRow.current = focus
+      setActiveKey(row.key)
+      setSelection({ rootId: row.rootId, articleId })
+    }
+    if (articleId === selection?.articleId) {
+      show()
+    } else {
+      // Another article takes the place of the one a reply may be written to (spec 009, "Drafts").
+      afterDraft(show)
+    }
   }
 
   function setOpen(rootId: number, open: boolean) {
@@ -331,12 +341,21 @@ export function ClassicThreads({
     if (target === undefined) {
       return
     }
-    setOpen(thread.rootId, true)
-    focusActiveRow.current = true
-    setActiveKey(
-      target.id === thread.articles[0]?.id ? threadRowKey(thread.rootId) : articleRowKey(target.id),
-    )
-    setSelection({ rootId: thread.rootId, articleId: target.id })
+    const show = () => {
+      setOpen(thread.rootId, true)
+      focusActiveRow.current = true
+      setActiveKey(
+        target.id === thread.articles[0]?.id
+          ? threadRowKey(thread.rootId)
+          : articleRowKey(target.id),
+      )
+      setSelection({ rootId: thread.rootId, articleId: target.id })
+    }
+    if (target.id === latest.current.selection?.articleId) {
+      show()
+    } else {
+      afterDraft(show)
+    }
   }
   /** Shows a thread that was just asked for; the tree and the article pane use what came back. */
   async function showFetchedThread(thread: Thread, articleId?: number) {

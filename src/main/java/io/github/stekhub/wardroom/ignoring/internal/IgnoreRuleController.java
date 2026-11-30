@@ -8,6 +8,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -39,10 +41,11 @@ class IgnoreRuleController {
             @NotNull Kind kind,
             @Schema(description = "For AUTHOR and THREAD: an article by the author, or any article or stub of the "
                     + "thread")
-            Long articleId,
+            // An ID no row can have is refused, instead of being read as another one.
+            @Min(Integer.MIN_VALUE) @Max(Integer.MAX_VALUE) Long articleId,
             @Schema(description = "For GROUP: the group, which must not be subscribed. For SUBJECT: the subscribed "
                     + "group the rule is for; without it the rule is for all groups")
-            Long groupId,
+            @Min(Integer.MIN_VALUE) @Max(Integer.MAX_VALUE) Long groupId,
             @Schema(description = "For SUBJECT: the word or phrase, 1 to 100 characters with at least one letter "
                     + "or digit")
             String text) {

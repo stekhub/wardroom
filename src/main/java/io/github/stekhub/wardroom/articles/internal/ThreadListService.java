@@ -143,8 +143,11 @@ class ThreadListService {
         ListQuery listQuery = listQuery(groupId, sort, until, rangeId);
         ThreadCursor threadCursor = null;
         if (after != null) {
-            long threadRootId = threadRepository.findThreadRootId(after).orElseThrow(
-                    () -> new FieldValidationException("after", "No article has this ID."));
+            // An ID no row can have is refused, instead of being read as another one.
+            long threadRootId = Optional.of(after)
+                    .filter(articleId -> articleId >= 1 && articleId <= Integer.MAX_VALUE)
+                    .flatMap(threadRepository::findThreadRootId)
+                    .orElseThrow(() -> new FieldValidationException("after", "No article has this ID."));
             threadCursor = threadListRepository.findCardOfThread(groupId, listQuery.order(),
                             listQuery.untilMillis(), listQuery.rangeFilter(), threadRootId)
                     .map(card -> new ThreadCursor(listQuery.order(), card.firstKey(), card.secondKey(),

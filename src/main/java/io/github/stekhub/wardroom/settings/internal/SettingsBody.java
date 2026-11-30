@@ -20,6 +20,8 @@ record SettingsBody(
         @NotNull Integer maxCacheSizeGb,
         @Schema(description = "Whether the group list leaves out binary groups (spec 022)")
         @NotNull Boolean hideBinaryGroups,
+        @Schema(description = "Whether Wardroom asks once a day for the latest release (spec 025)")
+        @NotNull Boolean updateCheckEnabled,
         @Schema(description = "The space the database uses now, in bytes",
                 accessMode = Schema.AccessMode.READ_ONLY)
         Long cacheUsedBytes,
@@ -28,9 +30,10 @@ record SettingsBody(
         Boolean cacheLimitUnreachable) {
 
     static SettingsBody of(SynchronizationSettings settings, CacheSettings cacheSettings,
-            boolean hideBinaryGroups, long cacheUsedBytes, boolean cacheLimitUnreachable) {
+            boolean hideBinaryGroups, boolean updateCheckEnabled, long cacheUsedBytes,
+            boolean cacheLimitUnreachable) {
         return new SettingsBody(settings.syncIntervalMinutes(), settings.initialDepth(),
                 settings.groupListIntervalHours(), cacheSettings.limitEnabled(), cacheSettings.maxSizeGb(),
-                hideBinaryGroups, cacheUsedBytes, cacheLimitUnreachable);
+                hideBinaryGroups, updateCheckEnabled, cacheUsedBytes, cacheLimitUnreachable);
     }
 }

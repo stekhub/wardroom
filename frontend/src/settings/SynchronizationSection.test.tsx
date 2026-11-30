@@ -191,6 +191,19 @@ test('switching the limit off hides its field, keeps its value and shows the use
   expect(screen.getByLabelText('Maximum cache size')).toHaveValue(5)
 })
 
+test('a size that breaks the rule does not keep the form from being saved once the limit is off', async () => {
+  const backend = backendWithSettings()
+  await openSection()
+
+  await enter('Maximum cache size', '')
+  await userEvent.click(screen.getByLabelText('Limit the cache size'))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+  // The hidden field went back to the stored size.
+  expect(await screen.findByText('Settings saved')).toBeVisible()
+  expect(backend.saved).toEqual([{ ...STORED, cacheLimitEnabled: false }])
+})
+
 test('a cache size outside its range is not sent', async () => {
   const backend = backendWithSettings()
   await openSection()

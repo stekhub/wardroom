@@ -37,6 +37,7 @@ export function useSaveSettings() {
           cacheLimitEnabled: current.cacheLimitEnabled,
           maxCacheSizeGb: current.maxCacheSizeGb,
           hideBinaryGroups: current.hideBinaryGroups,
+          updateCheckEnabled: current.updateCheckEnabled,
           ...changed,
         },
       })

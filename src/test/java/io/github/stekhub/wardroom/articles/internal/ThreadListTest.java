@@ -429,6 +429,8 @@ class ThreadListTest {
                 .hasStatus(HttpStatus.NO_CONTENT);
         assertNextUnreadRejected(Map.of("sort", "largest"), "sort");
         assertNextUnreadRejected(Map.of("after", "-1"), "after");
+        // Narrowed to 32 bits, this would be the ID of the article.
+        assertNextUnreadRejected(Map.of("after", String.valueOf(4_294_967_296L + readId)), "after");
         assertNextUnreadRejected(Map.of("until", Instant.ofEpochMilli(0).toString()), "rangeId");
         assertNextUnreadRejected(Map.of("rangeId", String.valueOf(rangeId)), "rangeId");
         assertThat(browser.get(nextUnreadPath(unsubscribedGroupId))).hasStatus(HttpStatus.NOT_FOUND);

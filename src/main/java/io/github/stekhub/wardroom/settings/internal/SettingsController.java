@@ -48,6 +48,7 @@ class SettingsController {
 
     private SettingsBody currentSettings() {
         return SettingsBody.of(settingsService.synchronization(), settingsService.cache(),
-                settingsService.hideBinaryGroups(), cacheUse.usedBytes(), cacheUse.limitUnreachable());
+                settingsService.hideBinaryGroups(), settingsService.updateCheckEnabled(), cacheUse.usedBytes(),
+                cacheUse.limitUnreachable());
     }
 }

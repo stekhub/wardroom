@@ -494,7 +494,7 @@ class SynchronizationTest {
         mockServer.on("GROUP example.talk").reply("211 0 1 0 example.talk");
         assertThat(browser.put("/api/settings",
                 "{\"syncIntervalMinutes\": 5, \"initialDepth\": 50, \"groupListIntervalHours\": 24,"
-                        + " \"cacheLimitEnabled\": true, \"maxCacheSizeGb\": 5, \"hideBinaryGroups\": true}")).hasStatusOk();
+                        + " \"cacheLimitEnabled\": true, \"maxCacheSizeGb\": 5, \"hideBinaryGroups\": true, \"updateCheckEnabled\": true}")).hasStatusOk();
         long start = scheduleTestStart();
         long minute = Duration.ofMinutes(1).toMillis();
 

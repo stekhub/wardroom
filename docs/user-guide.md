@@ -7,7 +7,7 @@ This guide covers running Wardroom after the installation. For the installation 
 - [Login and security](#login-and-security)
 - [Backups and updates](#backups-and-updates)
 - [Troubleshooting](#troubleshooting)
-- [Classic view](#classic-view), [Finding groups](#finding-groups), [Searching](#searching), [Ignoring](#ignoring), [On a phone and with a screen reader](#on-a-phone-and-with-a-screen-reader)
+- [Classic view](#classic-view), [Finding groups](#finding-groups), [Searching](#searching), [Posting to several groups](#posting-to-several-groups), [Ignoring](#ignoring), [On a phone and with a screen reader](#on-a-phone-and-with-a-screen-reader)
 - [Advanced: keeping the encryption key outside the data directory](#advanced-keeping-the-encryption-key-outside-the-data-directory)
 - [Building from source](#building-from-source)
 
@@ -184,6 +184,10 @@ To restore, stop the container, put the copy back and start the container.
 
 **Update**
 
+Wardroom never updates itself. When a newer version is released, the settings button in the sidebar gets a small dot, and the settings section "About" says "Wardroom 1.1.0 is available." with a link to the release notes. "Dismiss" hides the hint until the next version.
+
+To update:
+
 ```bash
 docker compose pull
 ```
@@ -203,6 +207,14 @@ The image has three kinds of tags:
 The [releases](https://github.com/stekhub/wardroom/releases) list what changed in each version.
 
 Before Wardroom changes the database for a new version, it saves a copy in `config/backups`. It keeps the two newest copies.
+
+**What the check for new versions sends**
+
+- Once a day, and 5 minutes after the start, Wardroom asks GitHub for the latest release of the project.
+- The request has the version of Wardroom, for example `Wardroom/1.0.0`. It has nothing about you, your server or your groups.
+- GitHub sees the address the request comes from, as with any request on the internet.
+- "Check for new versions" in the settings section "About" turns the check off. Then Wardroom contacts nothing but your NNTP server.
+- When the check fails, for example without an internet connection, Wardroom writes one line to the log and tries again the next day.
 
 **Going back to an earlier version**
 
@@ -277,11 +289,11 @@ Wardroom limits the memory Java may use for its data to 160 MB, and gives the pa
 - **If the log shows `OutOfMemoryError`,** raise the limit. This can happen on a server with very many groups or with very large articles. Add this to `environment` in the Compose file and start the container again:
 
   ```yaml
-  - JAVA_OPTS=-Xmx256m -XX:+UseSerialGC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30
+  - JAVA_OPTS=-Xmx256m -XX:+UseSerialGC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:TieredStopAtLevel=1
   ```
 
 - **On a machine with much memory** you do not need to change anything. A higher limit does not make Wardroom faster.
-- The value replaces the default, so keep the other three options unless you know that you want another setting.
+- The value replaces the default, so keep the other four options unless you know that you want another setting.
 
 ## Advanced: keeping the encryption key outside the data directory
 

@@ -30,14 +30,25 @@ export function GroupListRefresh({ serverId }: { serverId: number }) {
   // The backend sends null where the generated types say that the field is absent.
   const lastError = status?.error ?? ''
 
-  // When a refresh ends, the list on the page is out of date.
+  // When a refresh ends, the list on the page is out of date. A refresh can end before its status
+  // was asked for once, and the background refresh runs unseen; both show as a new time.
+  const refreshedAt = status === undefined ? undefined : (status.refreshedAt ?? 0)
   const wasRunning = useRef(false)
+  const shownRefreshedAt = useRef<number | undefined>(undefined)
   useEffect(() => {
-    if (wasRunning.current && !running) {
+    const ended = wasRunning.current && !running
+    const refreshedUnseen =
+      refreshedAt !== undefined &&
+      shownRefreshedAt.current !== undefined &&
+      shownRefreshedAt.current !== refreshedAt
+    if (ended || refreshedUnseen) {
       void reloadGroups()
     }
     wasRunning.current = running
-  }, [running, reloadGroups])
+    if (refreshedAt !== undefined) {
+      shownRefreshedAt.current = refreshedAt
+    }
+  }, [running, refreshedAt, reloadGroups])
 
   // A list that was never fetched is fetched when the page is opened, without a click. Not after
   // a failure and not while the login is known not to work: then the owner decides.

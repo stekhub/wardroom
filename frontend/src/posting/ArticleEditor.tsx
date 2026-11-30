@@ -20,6 +20,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { useSubscriptions } from '@/groups/subscriptionState'
+import { guardDraft } from '@/posting/draftGuard'
 import { GroupsField } from '@/posting/GroupsField'
 import { IdentityForm } from '@/posting/IdentityForm'
 import {
@@ -171,6 +172,16 @@ function Editor({
     guarded.current = changed
   }, [changed])
   const blocker = useBlocker(() => guarded.current)
+  /** A step that takes the editor away without a change of page, waiting for the answer. */
+  const [stepAfterDiscard, setStepAfterDiscard] = useState<(() => void) | null>(null)
+  useEffect(() => {
+    if (!changed) {
+      return
+    }
+    return guardDraft((step) => {
+      setStepAfterDiscard(() => step)
+    })
+  }, [changed])
 
   useEffect(() => {
     if (!changed) {
@@ -300,9 +311,15 @@ function Editor({
           }
         }}
         onRemove={(name) => {
-          setGroups((list) => (list.length > 1 ? list.filter((group) => group !== name) : list))
-          // Replies cannot go to a group the post does not go to.
-          setFollowupTo((chosen) => (chosen === name ? null : chosen))
+          if (groups.length <= 1) {
+            return
+          }
+          setGroups(groups.filter((group) => group !== name))
+          // Replies cannot go to a group the post does not go to. With one group left, the choice
+          // is no longer shown, so nothing is chosen.
+          if (followupTo === name || groups.length <= 2) {
+            setFollowupTo(null)
+          }
         }}
         onFollowupTo={setFollowupTo}
       />
@@ -404,10 +421,11 @@ function Editor({
         </Button>
       </div>
       <AlertDialog
-        open={confirmingDiscard || leaving}
+        open={confirmingDiscard || leaving || stepAfterDiscard !== null}
         onOpenChange={(open) => {
           if (!open) {
             setConfirmingDiscard(false)
+            setStepAfterDiscard(null)
             if (blocker.state === 'blocked') {
               blocker.reset()
             }
@@ -429,6 +447,9 @@ function Editor({
                 guarded.current = false
                 if (blocker.state === 'blocked') {
                   blocker.proceed()
+                } else if (stepAfterDiscard !== null) {
+                  // The step takes the editor away itself.
+                  stepAfterDiscard()
                 } else {
                   onClose()
                 }

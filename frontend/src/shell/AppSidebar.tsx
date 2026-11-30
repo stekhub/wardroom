@@ -17,6 +17,8 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SubscriptionList } from '@/shell/SubscriptionList'
 import { LogoMark } from '@/theme/WardroomLogo'
+import { UpdateDot } from '@/updates/UpdateDot'
+import { useAvailableVersion } from '@/updates/updateState'
 
 /**
  * The sidebar of the UI concept: logo, name and settings button, the "Discover groups" button and
@@ -25,6 +27,12 @@ import { LogoMark } from '@/theme/WardroomLogo'
 export function AppSidebar() {
   const location = useLocation()
   const { isMobile } = useSidebar()
+  const update = useAvailableVersion()
+  // The words of the update hint (spec 025); the dot on the button only points to them.
+  const settingsLabel =
+    update === null
+      ? 'Settings'
+      : `Settings · Wardroom ${update.availableVersion ?? ''} is available`
 
   return (
     <Sidebar collapsible="icon">
@@ -44,12 +52,13 @@ export function AppSidebar() {
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="ghost" size="icon-sm" asChild>
-                  <Link to="/settings" aria-label="Settings">
+                  <Link to="/settings" aria-label={settingsLabel} className="relative">
                     <Settings />
+                    {update !== null && <UpdateDot className="absolute top-0.5 right-0.5" />}
                   </Link>
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Settings</TooltipContent>
+              <TooltipContent>{settingsLabel}</TooltipContent>
             </Tooltip>
             {isMobile ? (
               // The menu of a narrow screen puts the focus on its first button when it opens. A

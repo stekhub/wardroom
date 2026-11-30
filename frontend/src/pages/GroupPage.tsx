@@ -114,7 +114,13 @@ export function GroupView({ subscription, sort, date, openAt }: GroupViewProps) 
         sort={date === undefined ? sort : undefined}
       />
       {date !== undefined ? (
-        <DateView key={date.day} subscription={subscription} day={date.day} until={date.until} />
+        <DateView
+          // Another group on the same day is another view: its ranges belong to the group.
+          key={`${String(groupId)}:${date.day}`}
+          subscription={subscription}
+          day={date.day}
+          until={date.until}
+        />
       ) : (
         <ThreadList
           key={`${String(groupId)}:${sort}`}

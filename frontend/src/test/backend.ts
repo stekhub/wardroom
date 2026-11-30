@@ -149,6 +149,7 @@ export const TEST_SETTINGS: Settings = {
   cacheLimitEnabled: true,
   maxCacheSizeGb: 5,
   hideBinaryGroups: true,
+  updateCheckEnabled: true,
 }
 
 /**
@@ -171,6 +172,9 @@ export function backendLoggedIn(username = 'owner', servers: Server[] = [TEST_SE
     http.get('/api/ignore-rules', () => HttpResponse.json([])),
     http.get('/api/settings', () => HttpResponse.json(TEST_SETTINGS)),
     http.get('/api/about', () => HttpResponse.json({ version: '0.9.0' })),
+    http.get('/api/update', () =>
+      HttpResponse.json({ availableVersion: null, releaseNotesUrl: null }),
+    ),
     http.get('/api/groups/:groupId/threads', () => HttpResponse.json(testThreadPage())),
   )
 }

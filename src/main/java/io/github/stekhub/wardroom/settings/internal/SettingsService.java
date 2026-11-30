@@ -5,6 +5,7 @@ import io.github.stekhub.wardroom.settings.CacheSettings;
 import io.github.stekhub.wardroom.settings.Settings;
 import io.github.stekhub.wardroom.settings.SynchronizationSettings;
 import java.util.Map;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,9 @@ class SettingsService implements Settings {
     static final int MAX_CACHE_SIZE_MAX = 1000;
 
     static final String HIDE_BINARY_GROUPS = "groups.hide_binary_groups";
+
+    static final String UPDATE_CHECK_ENABLED = "update.check_enabled";
+    static final String UPDATE_DISMISSED_VERSION = "update.dismissed_version";
 
     private final SettingsRepository settingsRepository;
     private final TransactionOperations transactionOperations;
@@ -67,6 +71,22 @@ class SettingsService implements Settings {
         return !"false".equals(settingsRepository.findAll().get(HIDE_BINARY_GROUPS));
     }
 
+    /** Wardroom asks for the latest release unless this was switched off (spec 025). */
+    @Override
+    public boolean updateCheckEnabled() {
+        return !"false".equals(settingsRepository.findAll().get(UPDATE_CHECK_ENABLED));
+    }
+
+    @Override
+    public Optional<String> dismissedUpdateVersion() {
+        return Optional.ofNullable(settingsRepository.findAll().get(UPDATE_DISMISSED_VERSION));
+    }
+
+    @Override
+    public void dismissUpdateVersion(String version) {
+        settingsRepository.store(UPDATE_DISMISSED_VERSION, version);
+    }
+
     /**
      * @return the settings as they are stored now
      * @throws FieldValidationException naming the first value that is outside its range
@@ -87,12 +107,13 @@ class SettingsService implements Settings {
             settingsRepository.store(CACHE_LIMIT_ENABLED, request.cacheLimitEnabled().toString());
             settingsRepository.store(MAX_CACHE_SIZE_GB, request.maxCacheSizeGb().toString());
             settingsRepository.store(HIDE_BINARY_GROUPS, request.hideBinaryGroups().toString());
+            settingsRepository.store(UPDATE_CHECK_ENABLED, request.updateCheckEnabled().toString());
         });
         log.info("The settings were saved: synchronization every {} minutes, first synchronization depth {}, group"
-                        + " list every {} hours, cache size limit {}, binary groups {}",
+                        + " list every {} hours, cache size limit {}, binary groups {}, update check {}",
                 request.syncIntervalMinutes(), request.initialDepth(), request.groupListIntervalHours(),
                 request.cacheLimitEnabled() ? request.maxCacheSizeGb() + " GB" : "off",
-                request.hideBinaryGroups() ? "hidden" : "shown");
+                request.hideBinaryGroups() ? "hidden" : "shown", request.updateCheckEnabled() ? "on" : "off");
         return synchronization();
     }
 

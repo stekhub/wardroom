@@ -182,8 +182,12 @@ Instance-wide settings as key-value pairs, editable on the settings page.
 | `cache.max_size_gb` | 5 ([ADR 0023](decisions/0023-cache-size-limit.md)) |
 | `cache.limit_enabled` | `true` ([ADR 0034](decisions/0034-cache-size-limit-can-be-switched-off.md)) |
 | `groups.hide_binary_groups` | `true` ([spec 022](../specs/022-group-list-filters-and-paging/spec.md)) |
+| `update.check_enabled` | `true` ([spec 025](../specs/025-update-hint/spec.md)) |
 
-One key is not a setting and is not shown on the settings page: `app.version`, the version of Wardroom that used the database last. Wardroom writes it at every start and uses it to name the backup before an update ([ADR 0032](decisions/0032-application-version-in-backup-names.md)).
+Two keys are not settings and are not shown on the settings page:
+
+- `app.version`: the version of Wardroom that used the database last. Wardroom writes it at every start and uses it to name the backup before an update ([ADR 0032](decisions/0032-application-version-in-backup-names.md)).
+- `update.dismissed_version`: the version whose update hint the owner dismissed, for example `1.1.0`. It has no default ([spec 025](../specs/025-update-hint/spec.md)).
 
 ## Lifecycle rules
 

@@ -37,6 +37,17 @@ class FlowedTextTest {
     }
 
     @Test
+    void aLineIsNotBrokenRightAfterTheCharactersOfTheSignatureSeparator() {
+        String longWord = "x".repeat(90);
+
+        // Broken after "-- ", the first part would be read as the start of the signature.
+        assertThat(FlowedText.encode("-- " + longWord)).containsExactly("-- " + longWord);
+        assertThat(FlowedText.encode("-- " + longWord + " after")).containsExactly("-- " + longWord + " ", "after");
+        assertThat(FlowedText.encode("a".repeat(69) + " -- " + longWord))
+                .containsExactly("a".repeat(69) + " ", "-- " + longWord);
+    }
+
+    @Test
     void quotedLinesAreNotBroken() {
         String quoted = "> " + "quoted words ".repeat(10).strip();
 
