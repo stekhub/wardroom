@@ -1,6 +1,6 @@
 # 0022. Older articles arrive read
 
-- Status: Accepted
+- Status: Accepted; where the read state is stored superseded by [0038](0038-read-state-on-the-article-location.md), the first synchronization by [0039](0039-first-synchronization-arrives-read.md)
 - Date: 2026-11-18
 - Supersedes: "count as unread until read" for articles fetched by a jump in [ADR 0021](0021-jump-to-date.md)
 

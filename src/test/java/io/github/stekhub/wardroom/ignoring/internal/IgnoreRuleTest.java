@@ -5,10 +5,10 @@ import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE;
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_LOCATION;
 import static io.github.stekhub.wardroom.jooq.Tables.IGNORE_RULE;
 import static io.github.stekhub.wardroom.jooq.Tables.NEWSGROUP;
-import static io.github.stekhub.wardroom.jooq.Tables.READ_STATE;
 import static io.github.stekhub.wardroom.jooq.Tables.SUBSCRIPTION;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.stekhub.wardroom.TestReadState;
 import io.github.stekhub.wardroom.IntegrationTest;
 import io.github.stekhub.wardroom.TestBrowser;
 import io.github.stekhub.wardroom.TestInstallation;
@@ -196,7 +196,7 @@ class IgnoreRuleTest {
 
         assertThat(cardSubjects()).containsExactly("Kept", "Ignored thread", "By Bob");
         assertThat(unreadCount(groupId)).isEqualTo(3);
-        assertThat(database.fetchCount(READ_STATE)).isZero();
+        assertThat(TestReadState.readArticleIds(database)).as("nothing was marked as read").isEmpty();
         assertThat(rules()).isEmpty();
         // A rule that is removed already.
         assertThat(browser.delete("/api/ignore-rules/" + authorRuleId)).hasStatus(HttpStatus.NO_CONTENT);
@@ -358,6 +358,7 @@ class IgnoreRuleTest {
                 .set(ARTICLE_LOCATION.NEWSGROUP_ID, inGroupId)
                 .set(ARTICLE_LOCATION.ARTICLE_NUMBER, number)
                 .set(ARTICLE_LOCATION.ARTICLE_ID, articleId)
+                .set(ARTICLE_LOCATION.UNREAD, TestReadState.ofNewLocation(database, articleId))
                 .execute();
     }
 

@@ -5,14 +5,17 @@ import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE;
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_LOCATION;
 import static io.github.stekhub.wardroom.jooq.Tables.NEWSGROUP;
 import static io.github.stekhub.wardroom.jooq.Tables.NNTP_SERVER;
-import static io.github.stekhub.wardroom.jooq.Tables.READ_STATE;
 import static io.github.stekhub.wardroom.jooq.Tables.SUBSCRIPTION;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.github.stekhub.wardroom.TestThreadSummaries;
+import io.github.stekhub.wardroom.jooq.tables.records.ArticleContentRecord;
+import io.github.stekhub.wardroom.TestArticleContent;
 import io.github.stekhub.wardroom.IntegrationTest;
 import io.github.stekhub.wardroom.TestBrowser;
 import io.github.stekhub.wardroom.TestInstallation;
+import io.github.stekhub.wardroom.TestReadState;
 import io.github.stekhub.wardroom.jooq.tables.Article;
 import io.github.stekhub.wardroom.jooq.tables.records.ArticleRecord;
 import io.github.stekhub.wardroom.nntp.mock.MockNntpServer;
@@ -101,7 +104,7 @@ class ArticleContentTest {
         assertThat(fetched.get("omittedParts")).isEmpty();
         assertThat(cached).isEqualTo(fetched);
         assertThat(articleCommands()).containsExactly("ARTICLE <a@example.org>");
-        assertThat(stored(articleId).getContentFetchedAt()).isNotNull();
+        assertThat(TestArticleContent.exists(database, articleId)).isTrue();
     }
 
     @Test
@@ -112,7 +115,7 @@ class ArticleContentTest {
 
         cacheRepository.clearContent(List.of(articleId));
 
-        assertThat(stored(articleId).getContentFetchedAt()).isNull();
+        assertThat(TestArticleContent.exists(database, articleId)).isFalse();
         assertThat(stored(articleId).getSubject()).isEqualTo("Hello");
         assertThat(body(expectOk(browser.get(contentPath(articleId))))).isEqualTo(fetched);
         assertThat(articleCommands()).hasSize(2);
@@ -186,7 +189,7 @@ class ArticleContentTest {
         assertThat(content.get("omittedParts").get(1).get("name").asString()).isEqualTo("photo.jpg");
         assertThat(content.get("omittedParts").get(1).get("mediaType").asString()).isEqualTo("image/jpeg");
         assertThat(content.get("omittedParts").get(1).get("size").asLong()).isEqualTo(12);
-        ArticleRecord stored = stored(articleId);
+        ArticleContentRecord stored = TestArticleContent.find(database, articleId);
         assertThat(stored.getBodyText() + stored.getOmittedParts() + stored.getRawHeaders())
                 .doesNotContain("SECRET").doesNotContain("U0VDUkVU");
     }
@@ -202,7 +205,7 @@ class ArticleContentTest {
         assertThat(content.get("body").asString()).isEmpty();
         assertThat(content.get("omittedParts")).hasSize(1);
         assertThat(content.get("omittedParts").get(0).get("mediaType").asString()).isEqualTo("text/html");
-        assertThat(stored(articleId).getBodyText()).isEmpty();
+        assertThat(TestArticleContent.find(database, articleId).getBodyText()).isEmpty();
     }
 
     @Test
@@ -297,12 +300,14 @@ class ArticleContentTest {
                 "References: <a@example.org>", "", "The missing reply.", ".");
         expectOk(browser.get(contentPath(idOf("<b@example.org>"))));
         int otherGroupId = group("example.other");
+        // The group of the thread is subscribed; a group that is not would be removed with its articles.
+        database.insertInto(SUBSCRIPTION).set(SUBSCRIPTION.NEWSGROUP_ID, groupId).execute();
         database.insertInto(SUBSCRIPTION).set(SUBSCRIPTION.NEWSGROUP_ID, otherGroupId).execute();
 
         assertThat(browser.delete("/api/groups/" + otherGroupId + "/subscription"))
                 .hasStatus(HttpStatus.NO_CONTENT);
 
-        // An article without a location goes with every unsubscribe cleanup (data model).
+        // An article without a location goes with the removal that follows an unsubscribe (data model).
         assertThat(structure()).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "<a@example.org>", "null root <a@example.org> stub",
                 "<b@example.org>", "<a@example.org> root <a@example.org> stub",
@@ -342,9 +347,8 @@ class ArticleContentTest {
 
         assertThat(browser.get(contentPath(articleId))).hasStatus(HttpStatus.BAD_GATEWAY);
         ArticleRecord afterFailure = stored(articleId);
-        assertThat(afterFailure.getContentFetchedAt()).isNull();
         assertThat(afterFailure.getContentUnavailableAt()).isNull();
-        assertThat(afterFailure.getBodyText()).isNull();
+        assertThat(TestArticleContent.exists(database, articleId)).isFalse();
 
         assertThat(body(expectOk(browser.get(contentPath(articleId)))).get("body").asString()).isEqualTo("Text");
     }
@@ -371,8 +375,8 @@ class ArticleContentTest {
         assertThat(browser.put("/api/articles/" + articleId + "/read")).hasStatus(HttpStatus.NO_CONTENT);
         assertThat(browser.put("/api/articles/" + stubId + "/read")).hasStatus(HttpStatus.NO_CONTENT);
 
-        assertThat(database.select(READ_STATE.ARTICLE_ID).from(READ_STATE).fetch(READ_STATE.ARTICLE_ID))
-                .containsExactly(articleId);
+        assertThat(TestReadState.readArticleIds(database)).containsExactly(articleId);
+        assertThat(TestReadState.unreadLocations(database)).isZero();
     }
 
     private static MvcTestResult expectOk(MvcTestResult result) {
@@ -417,7 +421,9 @@ class ArticleContentTest {
                 .set(ARTICLE_LOCATION.NEWSGROUP_ID, groupId)
                 .set(ARTICLE_LOCATION.ARTICLE_NUMBER, number)
                 .set(ARTICLE_LOCATION.ARTICLE_ID, articleId)
+                .set(ARTICLE_LOCATION.UNREAD, TestReadState.ofNewLocation(database, articleId))
                 .execute();
+        TestThreadSummaries.rebuild(database);
         return articleId;
     }
 

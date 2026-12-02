@@ -17,7 +17,8 @@ const SKELETON_ROWS = 3
 
 /**
  * The subscribed groups in the sidebar (spec 004), by name: group icon, name, status icons and
- * the unread count. With the sidebar collapsed, only the group icons stay.
+ * the unread count, as "500+" when the group has more. With the sidebar collapsed, only the group
+ * icons stay.
  */
 export function SubscriptionList() {
   const subscriptions = useSubscriptions()
@@ -71,9 +72,10 @@ export function SubscriptionList() {
               {subscription.unreadCount > 0 && (
                 <span
                   className="shrink-0 text-xs font-medium tabular-nums"
-                  aria-label={`${COUNT.format(subscription.unreadCount)} unread`}
+                  aria-label={unreadLabel(subscription)}
                 >
                   {COUNT.format(subscription.unreadCount)}
+                  {subscription.moreUnread && '+'}
                 </span>
               )}
             </Link>
@@ -82,6 +84,12 @@ export function SubscriptionList() {
       ))}
     </SidebarMenu>
   )
+}
+
+/** What a screen reader says for the unread count; the count stops at 500 (ADR 0040). */
+function unreadLabel(subscription: Subscription) {
+  const count = COUNT.format(subscription.unreadCount)
+  return subscription.moreUnread ? `More than ${count} unread` : `${count} unread`
 }
 
 /** Synchronization running, last synchronization failed (with the error), removed from the server. */

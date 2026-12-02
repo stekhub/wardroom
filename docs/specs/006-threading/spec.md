@@ -41,7 +41,7 @@ Building threads from locally stored article metadata: parent and root of each a
 - Applies only to articles that have neither `References` nor a known `In-Reply-To`, and whose subject starts with a reply prefix.
 - The article attaches to the newest earlier thread root in the same group with the same normalized subject, posted at most 30 days before it. Stubs are not matched. Without a match, the article is its own thread root.
 - Subject normalization: leading reply prefixes are removed repeatedly (`Re:`, `Aw:`, `Sv:`, `Antw:`, also with a counter such as `Re[2]:` or `Re^2:`), case-insensitively; whitespace is collapsed and trimmed; the comparison ignores case.
-- The fallback is evaluated again on every recomputation of the group, so a matching thread root fetched later by load older or jump to date is found.
+- The fallback is evaluated again on every recomputation of the group that gave an article its place, so a matching thread root fetched later by load older or jump to date is found. A recomputation that finds no article to place does not evaluate it: the fallback reads every thread root of the group, and nothing it looks at has changed.
 
 **Recomputation**
 

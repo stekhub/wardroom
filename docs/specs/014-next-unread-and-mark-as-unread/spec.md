@@ -68,8 +68,9 @@ Open to a veto by the owner:
 
 **Mark as unread**
 
-- "Mark as unread" removes the read state of the article. The unread counts of the sidebar and the thread list show it again.
-- The read state belongs to the article, so a crossposted article is unread again in all groups.
+- "Mark as unread" marks the article as unread again. The unread counts of the sidebar and the thread list show it again.
+- All locations of the article are marked, so a crossposted article is unread again in all groups ([ADR 0038](../../architecture/decisions/0038-read-state-on-the-article-location.md)).
+- An article without a location cannot be marked as unread: the owner's own post before the synchronization finds it. Its menu has no "Mark as unread".
 
 **Setting**
 
@@ -89,7 +90,7 @@ Open to a veto by the owner:
 - `next-unread` uses the same ordering and filters as the thread list (`ThreadListRepository`, `IgnoreFilters`) and returns the first thread after `after` that has an unread non-stub article located in the group. The client cannot do this alone, because the list is loaded page by page.
 - The thread page finds the next unread article in the thread it has loaded; it asks the backend only for the next thread.
 - The next group comes from the subscriptions and their unread counts the frontend already has (`useSubscriptions`).
-- The read state is a row in `read_state` (spec 007); mark as unread deletes it. Afterwards the frontend updates the loaded lists as it does after reading (`threadState.ts`) and asks for the unread counts again.
+- The read state is `article_location.unread` (ADR 0038); mark as unread sets it on every location of the article. Afterwards the frontend updates the loaded lists as it does after reading (`threadState.ts`) and asks for the unread counts again.
 - The setting is stored in `localStorage` under `wardroom.keyboardShortcuts`, read as spec 013 reads the theme.
 
 ## Data model changes
@@ -110,7 +111,7 @@ None.
 ## Testing requirements
 
 - `next-unread`: all three sort orders, `after` in the middle and at the end, the date view, ignored threads and authors skipped, `204` when nothing is unread.
-- `DELETE /api/articles/{id}/read` removes the read state, changes the unread counts and answers `204` for an unread article.
+- `DELETE /api/articles/{id}/read` marks the article as unread in all its groups, changes the unread counts and answers `204` for an unread article.
 - Frontend: `N` in the group view and on the thread page; `Space` scrolling and then going on as `N`; `J` and `K` on the thread page and in the group view; `R` opening the editor, and doing nothing where replying is not possible; `C` marking the thread read; `?` and Escape; to the next thread; to the next group; the toast when nothing is unread; nothing happens in a field or with the setting off; an article marked as unread is not marked read again while the page is open; `?article=` scrolls to the article.
 
 ## Implementation tasks

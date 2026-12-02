@@ -1,5 +1,6 @@
 package io.github.stekhub.wardroom.platform.database;
 
+import com.zaxxer.hikari.HikariDataSource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -93,11 +94,25 @@ class DatabaseMigrator {
         if (result.migrationsExecuted > 0) {
             log.info("Applied {} database migration(s); schema version is now {}", result.migrationsExecuted,
                     result.targetSchemaVersion);
+            replacePooledConnections(dataSource);
         }
         if (backedUp) {
             deleteOldBackups();
         }
         storeVersion(dataSource);
+    }
+
+    /**
+     * Closes the pooled connections that were open during the migration; the pool opens new ones. Such a connection
+     * has read the schema as it was before, or in the middle of, the migration. SQLite normally notices that and
+     * reads the schema again. It fails once, with "no such table: article", when the first statement of such a
+     * connection deletes articles: the table has a foreign key to itself and a trigger that writes to the full-text
+     * index, and the two are compiled before the schema is read again.
+     */
+    private static void replacePooledConnections(DataSource dataSource) {
+        if (dataSource instanceof HikariDataSource pool && pool.getHikariPoolMXBean() != null) {
+            pool.getHikariPoolMXBean().softEvictConnections();
+        }
     }
 
     private void refuseNewerDatabase(MigrationInfoService info) {

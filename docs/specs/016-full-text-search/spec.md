@@ -108,7 +108,7 @@ Open to a veto by the owner:
 
 ## Technical design
 
-- An FTS5 table `article_search` of SQLite indexes `subject`, `from` and `body_text` of `article`, as an external-content table, so the text is not stored twice. Triggers keep it up to date when an article is stored, its content is fetched or emptied by the cache cleanup (`CacheRepository.clearContent`), or it is deleted.
+- An FTS5 table `article_search` of SQLite indexes `subject` and `from` of `article` and `body_text` of `article_content` ([ADR 0041](../../architecture/decisions/0041-article-content-in-its-own-table.md)), as an external-content table, so the text is not stored twice. Triggers keep it up to date when an article is stored, its content is fetched or emptied by the cache cleanup (`CacheRepository.clearContent`), or it is deleted.
 - Tokenizer `unicode61` with `remove_diacritics 2`.
 - The backend turns the query into an FTS5 expression of quoted strings only, so no input is read as an FTS5 operator.
 - Order: `bm25` with the weights 3 for the subject, 2 for the author and 1 for the text.
@@ -119,8 +119,8 @@ Open to a veto by the owner:
 
 ## Data model changes
 
-- New FTS5 table `article_search` with the columns `subject`, `from` and `body_text`, external content `article`.
-- Triggers on `article` for insert, update of these columns and delete.
+- New FTS5 table `article_search` with the columns `subject`, `from` and `body_text`. Its external content is the view `article_search_source` over `article` and `article_content`.
+- Triggers on `article` and on `article_content` for insert, update of these columns and delete.
 - The migration builds the index for the articles that exist.
 
 ## Error handling

@@ -389,6 +389,17 @@ test('an article that waits for its place on the server is marked "Sent"', async
 
   await screen.findAllByText(/First line/)
   expect(screen.getAllByText('Sent')).toHaveLength(1)
+  // It has no place in the group yet, so it cannot be marked as unread (ADR 0038). The other can.
+  const [listedArticle, sentArticle] = screen.getAllByRole('article')
+  if (listedArticle === undefined || sentArticle === undefined) {
+    throw new Error('The page has fewer than two articles')
+  }
+  await userEvent.click(within(listedArticle).getByRole('button', { name: 'More actions' }))
+  expect(await screen.findByRole('menuitem', { name: 'Mark as unread' })).toBeVisible()
+  await userEvent.keyboard('{Escape}')
+  await userEvent.click(within(sentArticle).getByRole('button', { name: 'More actions' }))
+  expect(await screen.findByRole('menuitem', { name: 'Ignore author' })).toBeVisible()
+  expect(screen.queryByRole('menuitem', { name: 'Mark as unread' })).not.toBeInTheDocument()
 })
 
 // Drafts

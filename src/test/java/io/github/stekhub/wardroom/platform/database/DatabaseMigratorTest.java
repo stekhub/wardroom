@@ -3,6 +3,8 @@ package io.github.stekhub.wardroom.platform.database;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -65,6 +67,35 @@ class DatabaseMigratorTest {
 
         assertThat(schemaVersion()).isEqualTo("2");
         assertThat(backups).doesNotExist();
+    }
+
+    @Test
+    void aPooledConnectionThatWasOpenDuringAMigrationIsReplaced() throws SQLException {
+        HikariConfig poolSettings = new HikariConfig();
+        poolSettings.setMaximumPoolSize(2);
+        poolSettings.setDataSource(dataSource);
+        try (HikariDataSource pool = new HikariDataSource(poolSettings)) {
+            Flyway.configure().dataSource(pool).locations("classpath:db/migration").target("20").load().migrate();
+            // Both connections of the pool know the schema as it is before the update.
+            try (Connection first = pool.getConnection(); Connection second = pool.getConnection()) {
+                for (Connection connection : List.of(first, second)) {
+                    try (Statement statement = connection.createStatement()) {
+                        statement.execute("SELECT count(*) FROM article");
+                    }
+                }
+            }
+
+            migrator.migrate(Flyway.configure().dataSource(pool).locations("classpath:db/migration").load());
+
+            // Deleting articles as the first statement fails once on a connection with the old schema.
+            try (Connection first = pool.getConnection(); Connection second = pool.getConnection()) {
+                for (Connection connection : List.of(first, second)) {
+                    try (Statement statement = connection.createStatement()) {
+                        statement.execute("DELETE FROM article WHERE is_stub = 2");
+                    }
+                }
+            }
+        }
     }
 
     @Test

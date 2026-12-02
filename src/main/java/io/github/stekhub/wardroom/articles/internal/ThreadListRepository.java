@@ -1,12 +1,14 @@
 package io.github.stekhub.wardroom.articles.internal;
 
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE;
+import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_CONTENT;
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_LOCATION;
 import static io.github.stekhub.wardroom.jooq.Tables.IGNORE_RULE;
 import static io.github.stekhub.wardroom.jooq.Tables.NEWSGROUP;
-import static io.github.stekhub.wardroom.jooq.Tables.READ_STATE;
 import static io.github.stekhub.wardroom.jooq.Tables.SYNCED_RANGE;
+import static io.github.stekhub.wardroom.jooq.Tables.THREAD_SUMMARY;
 
+import io.github.stekhub.wardroom.groups.UnreadLocations;
 import io.github.stekhub.wardroom.ignoring.IgnoreFilters;
 import io.github.stekhub.wardroom.jooq.tables.Article;
 import io.github.stekhub.wardroom.jooq.tables.ArticleLocation;
@@ -16,6 +18,10 @@ import lombok.RequiredArgsConstructor;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
+import org.jooq.Record1;
+import org.jooq.Row2;
+import org.jooq.Row3;
+import org.jooq.Select;
 import org.jooq.Table;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
@@ -36,9 +42,6 @@ class ThreadListRepository {
      * room for quoted lines that it leaves out.
      */
     private static final int EXCERPT_SOURCE_LENGTH = 20_000;
-
-    /** A thread without a date sorts as the oldest (spec 008, "Sorting"). */
-    private static final long NO_DATE = Long.MIN_VALUE;
 
     private final DSLContext database;
 
@@ -127,97 +130,148 @@ class ThreadListRepository {
     }
 
     /**
+     * The page comes from {@code thread_summary}, in the order of one of its indexes, so it reads about as many
+     * threads as it returns (ADR 0042). What the owner ignores is left out here and not in the stored rows; a
+     * thread that is left out costs one step more. The unread count is computed for the threads of the page.
+     *
      * @param onlyUnread   whether only threads with an unread article are returned
      * @param threadRootId only this thread; {@code null} for all
      */
     private List<ThreadCard> queryCards(long groupId, ThreadOrder order, Long until, ListedRange range,
             ThreadCursor cursor, boolean onlyUnread, Long threadRootId, int limit) {
-        // An article without a place yet is a thread of its own until it is threaded.
-        Field<Integer> threadRootOfArticle = DSL.coalesce(ARTICLE.THREAD_ROOT_ID, ARTICLE.ID);
-        // The card article: the thread root when it is among these articles, otherwise the oldest of them.
-        Field<Integer> positionInThread = DSL.rowNumber().over()
-                .partitionBy(threadRootOfArticle)
-                .orderBy(DSL.when(ARTICLE.ID.eq(threadRootOfArticle), 0).otherwise(1),
-                        DSL.when(ARTICLE.DATE.isNull(), 1).otherwise(0),
-                        ARTICLE.DATE,
-                        ARTICLE_LOCATION.ARTICLE_NUMBER);
-        Condition authorIgnored = IgnoreFilters.authorIgnored(ARTICLE.AUTHOR_KEY);
-        Table<?> articlesOfGroup = database.select(
-                        threadRootOfArticle.as("thread_root"),
-                        ARTICLE.ID.as("article_id"),
-                        ARTICLE.DATE.as("card_date"),
-                        ARTICLE_LOCATION.ARTICLE_NUMBER.as("card_number"),
-                        DSL.count().over().partitionBy(threadRootOfArticle).as("message_count"),
-                        DSL.max(ARTICLE.DATE).over().partitionBy(threadRootOfArticle).as("latest_activity"),
-                        DSL.count(DSL.when(READ_STATE.ID.isNull().andNot(authorIgnored), 1)).over()
-                                .partitionBy(threadRootOfArticle).as("unread_count"),
-                        DSL.field(authorIgnored).as("author_ignored"),
-                        DSL.field(IgnoreFilters.subjectIgnored(ARTICLE.SUBJECT_WORDS, groupId))
-                                .as("subject_ignored"),
-                        positionInThread.as("position"))
-                .from(ARTICLE_LOCATION)
-                .join(ARTICLE).on(ARTICLE.ID.eq(ARTICLE_LOCATION.ARTICLE_ID))
-                .leftJoin(READ_STATE).on(READ_STATE.ARTICLE_ID.eq(ARTICLE.ID))
-                .where(ARTICLE_LOCATION.NEWSGROUP_ID.eq((int) groupId))
-                .and(ARTICLE.IS_STUB.isFalse())
-                .asTable("articles_of_group");
-        Field<Integer> threadRoot = articlesOfGroup.field("thread_root", Integer.class);
-        Field<Integer> cardArticleId = articlesOfGroup.field("article_id", Integer.class);
-        Field<Long> cardDate = articlesOfGroup.field("card_date", Long.class);
-        Field<Long> cardNumber = articlesOfGroup.field("card_number", Long.class);
-        Field<Integer> messageCount = articlesOfGroup.field("message_count", Integer.class);
-        Field<Long> latestActivity = articlesOfGroup.field("latest_activity", Long.class);
-        Field<Integer> unreadCount = articlesOfGroup.field("unread_count", Integer.class);
+        Table<?> page = selectPage(groupId, order, until, range, cursor, onlyUnread, threadRootId, limit)
+                .asTable("page");
+        Field<Integer> pageThreadRoot = page.field("thread_root", Integer.class);
+        Field<Integer> pageCardArticleId = page.field("card_article_id", Integer.class);
+        Field<Long> pageFirstKey = page.field("first_key", Long.class);
+        Field<Long> pageSecondKey = page.field("second_key", Long.class);
 
+        Article shownCard = ARTICLE.as("shown_card");
+        return database.select(pageThreadRoot, pageCardArticleId, shownCard.SUBJECT, shownCard.FROM,
+                        shownCard.AUTHOR_KEY, shownCard.DATE,
+                        DSL.substring(ARTICLE_CONTENT.BODY_TEXT, 1, EXCERPT_SOURCE_LENGTH),
+                        page.field("message_count", Long.class), page.field("latest_activity", Long.class),
+                        unreadCount(groupId, pageThreadRoot), pageFirstKey, pageSecondKey)
+                .from(page)
+                .join(shownCard).on(shownCard.ID.eq(pageCardArticleId))
+                .leftJoin(ARTICLE_CONTENT).on(ARTICLE_CONTENT.ARTICLE_ID.eq(pageCardArticleId))
+                .orderBy(order.ascending()
+                        ? List.of(pageFirstKey.asc(), pageSecondKey.asc(), pageThreadRoot.asc())
+                        : List.of(pageFirstKey.desc(), pageSecondKey.desc(), pageThreadRoot.desc()))
+                .fetch(row -> new ThreadCard(row.value1(), row.value2(), row.value3(), row.value4(), row.value5(),
+                        row.value6(), row.value7(), row.value8().intValue(),
+                        row.value9() == ThreadSummaryRepository.NO_DATE ? null : row.value9(), row.value10(),
+                        row.value11(), row.value12()));
+    }
+
+    /**
+     * The threads of a page with their sort keys, read from {@code thread_summary} alone and the card article of
+     * each thread, which the ignore rules need.
+     */
+    Select<?> selectPage(long groupId, ThreadOrder order, Long until, ListedRange range, ThreadCursor cursor,
+            boolean onlyUnread, Long threadRootId, int limit) {
+        Article cardArticle = ARTICLE.as("card_article");
         Field<Long> firstKey = switch (order) {
-            case NEWEST, OLDEST, UNTIL_DATE -> DSL.coalesce(cardDate, NO_DATE);
-            case ACTIVITY -> DSL.coalesce(latestActivity, NO_DATE);
-            case DISCUSSED, LEAST_DISCUSSED -> messageCount.cast(Long.class);
+            case NEWEST, OLDEST, UNTIL_DATE -> THREAD_SUMMARY.CARD_DATE;
+            case ACTIVITY -> THREAD_SUMMARY.LATEST_ACTIVITY;
+            case DISCUSSED, LEAST_DISCUSSED -> THREAD_SUMMARY.MESSAGE_COUNT;
         };
-        // An order with one key repeats the thread root: a constant is not allowed in ORDER BY.
-        Field<Long> secondKey = order.byMessageCount()
-                ? DSL.coalesce(latestActivity, NO_DATE)
-                : threadRoot.cast(Long.class);
+        // The columns as they stand in the index of the order; a column that is converted could not be read from it.
+        List<Field<?>> orderKeys = order.byMessageCount()
+                ? List.of(firstKey, THREAD_SUMMARY.LATEST_ACTIVITY, THREAD_SUMMARY.THREAD_ROOT_ID)
+                : List.of(firstKey, THREAD_SUMMARY.THREAD_ROOT_ID);
 
-        Condition shown = articlesOfGroup.field("position", Integer.class).eq(1)
-                .and(articlesOfGroup.field("author_ignored", Boolean.class).isFalse())
-                .and(articlesOfGroup.field("subject_ignored", Boolean.class).isFalse())
-                .andNot(IgnoreFilters.threadIgnored(threadRoot));
+        Condition shown = THREAD_SUMMARY.NEWSGROUP_ID.eq((int) groupId)
+                .and(cardArticle.ID.eq(THREAD_SUMMARY.CARD_ARTICLE_ID))
+                .andNot(IgnoreFilters.authorIgnored(cardArticle.AUTHOR_KEY))
+                .andNot(IgnoreFilters.subjectIgnored(cardArticle.SUBJECT_WORDS, groupId))
+                .andNot(IgnoreFilters.threadIgnored(THREAD_SUMMARY.THREAD_ROOT_ID));
         if (until != null) {
-            shown = shown.and(cardDate.lt(until));
+            // A card article without a date is before no day.
+            shown = shown.and(THREAD_SUMMARY.CARD_DATE.lt(until))
+                    .and(THREAD_SUMMARY.CARD_DATE.gt(ThreadSummaryRepository.NO_DATE));
         }
         if (range != null) {
-            shown = shown.and(cardNumber.between(range.firstNumber(), range.lastNumber()));
+            shown = shown.and(THREAD_SUMMARY.CARD_NUMBER.between(range.firstNumber(), range.lastNumber()));
         }
         if (onlyUnread) {
-            shown = shown.and(unreadCount.gt(0));
+            shown = shown.and(THREAD_SUMMARY.THREAD_ROOT_ID.in(threadsWithUnreadArticles(groupId)));
         }
         if (threadRootId != null) {
-            shown = shown.and(threadRoot.eq(threadRootId.intValue()));
+            shown = shown.and(THREAD_SUMMARY.THREAD_ROOT_ID.eq(threadRootId.intValue()));
         }
         if (cursor != null) {
             // The keys and the thread root together are unique, so no thread is skipped or shown twice.
-            var keysOfCard = DSL.row(firstKey, secondKey, threadRoot);
-            var keysOfCursor = DSL.row(cursor.firstKey(), cursor.secondKey(), (int) cursor.threadRootId());
-            shown = shown.and(order.ascending() ? keysOfCard.gt(keysOfCursor) : keysOfCard.lt(keysOfCursor));
+            Condition afterCursor = order.byMessageCount()
+                    ? compare(order, DSL.row(firstKey, THREAD_SUMMARY.LATEST_ACTIVITY, THREAD_SUMMARY.THREAD_ROOT_ID),
+                            DSL.row(cursor.firstKey(), cursor.secondKey(), (int) cursor.threadRootId()))
+                    : compare(order, DSL.row(firstKey, THREAD_SUMMARY.THREAD_ROOT_ID),
+                            DSL.row(cursor.firstKey(), (int) cursor.threadRootId()));
+            shown = shown.and(afterCursor);
         }
 
-        Article cardArticle = ARTICLE.as("card_article");
-        return database.select(threadRoot, cardArticleId, cardArticle.SUBJECT, cardArticle.FROM,
-                        cardArticle.AUTHOR_KEY, cardDate,
-                        DSL.substring(cardArticle.BODY_TEXT, 1, EXCERPT_SOURCE_LENGTH), messageCount,
-                        latestActivity, unreadCount, firstKey, secondKey)
-                .from(articlesOfGroup)
-                .join(cardArticle).on(cardArticle.ID.eq(cardArticleId))
+        // An order with one key repeats the thread root as its second key, as the cursor expects it.
+        Field<Long> secondKey = order.byMessageCount()
+                ? THREAD_SUMMARY.LATEST_ACTIVITY
+                : THREAD_SUMMARY.THREAD_ROOT_ID.cast(Long.class);
+        return database.select(
+                        THREAD_SUMMARY.THREAD_ROOT_ID.as("thread_root"),
+                        THREAD_SUMMARY.CARD_ARTICLE_ID.as("card_article_id"),
+                        THREAD_SUMMARY.MESSAGE_COUNT.as("message_count"),
+                        THREAD_SUMMARY.LATEST_ACTIVITY.as("latest_activity"),
+                        firstKey.as("first_key"),
+                        secondKey.as("second_key"))
+                // A cross join keeps the order for SQLite: the stored threads first, in the order of their index.
+                .from(THREAD_SUMMARY)
+                .crossJoin(cardArticle)
                 .where(shown)
                 // An ascending order is the descending one read from its end, key by key.
-                .orderBy(order.ascending()
-                        ? List.of(firstKey.asc(), secondKey.asc(), threadRoot.asc())
-                        : List.of(firstKey.desc(), secondKey.desc(), threadRoot.desc()))
-                .limit(limit)
-                .fetch(row -> new ThreadCard(row.value1(), row.value2(), row.value3(), row.value4(), row.value5(),
-                        row.value6(), row.value7(), row.value8(), row.value9(), row.value10(), row.value11(),
-                        row.value12()));
+                .orderBy(orderKeys.stream().map(key -> order.ascending() ? key.asc() : key.desc()).toList())
+                .limit(limit);
+    }
+
+    private static Condition compare(ThreadOrder order, Row2<Long, Integer> keys,
+            Row2<Long, Integer> keysOfCursor) {
+        return order.ascending() ? keys.gt(keysOfCursor) : keys.lt(keysOfCursor);
+    }
+
+    private static Condition compare(ThreadOrder order, Row3<Long, Long, Integer> keys,
+            Row3<Long, Long, Integer> keysOfCursor) {
+        return order.ascending() ? keys.gt(keysOfCursor) : keys.lt(keysOfCursor);
+    }
+
+    /**
+     * The threads of the group that have an unread article which is not by an ignored author. It starts from the
+     * index of the unread locations, so it costs as much as the group has unread articles (ADR 0038).
+     */
+    private static Select<Record1<Integer>> threadsWithUnreadArticles(long groupId) {
+        Article unreadArticle = ARTICLE.as("unread_article");
+        return DSL.select(DSL.coalesce(unreadArticle.THREAD_ROOT_ID, unreadArticle.ID))
+                .from(UnreadLocations.unreadLocationsOfGroup())
+                .crossJoin(unreadArticle)
+                .where(ARTICLE_LOCATION.NEWSGROUP_ID.eq((int) groupId))
+                .and(UnreadLocations.unread(ARTICLE_LOCATION))
+                .and(unreadArticle.ID.eq(ARTICLE_LOCATION.ARTICLE_ID))
+                .andNot(IgnoreFilters.authorIgnored(unreadArticle.AUTHOR_KEY));
+    }
+
+    /**
+     * How many articles of the thread are unread in the group and not by an ignored author. An article without a
+     * place yet is a thread of its own, with itself as the thread root.
+     */
+    private static Field<Integer> unreadCount(long groupId, Field<Integer> threadRootId) {
+        Article threadArticle = ARTICLE.as("thread_article");
+        ArticleLocation threadLocation = ARTICLE_LOCATION.as("thread_location");
+        return DSL.field(DSL.selectCount()
+                // A cross join keeps the order for SQLite: the articles of the thread first.
+                .from(threadArticle)
+                .crossJoin(threadLocation)
+                .where(threadArticle.THREAD_ROOT_ID.eq(threadRootId)
+                        .or(threadArticle.THREAD_ROOT_ID.isNull().and(threadArticle.ID.eq(threadRootId))))
+                .and(threadLocation.ARTICLE_ID.eq(threadArticle.ID))
+                .and(threadLocation.NEWSGROUP_ID.eq((int) groupId))
+                .and(UnreadLocations.unread(threadLocation))
+                .andNot(IgnoreFilters.authorIgnored(threadArticle.AUTHOR_KEY)));
     }
 
     /** @return the range of the group with the highest article numbers, or empty when the group has none */
@@ -256,8 +310,9 @@ class ThreadListRepository {
      */
     List<ThreadArticle> findThreadArticles(long threadRootId, long groupId) {
         ArticleLocation locationInGroup = ARTICLE_LOCATION.as("location_in_group");
-        Field<Boolean> read = DSL.field(DSL.exists(DSL.selectOne().from(READ_STATE)
-                .where(READ_STATE.ARTICLE_ID.eq(ARTICLE.ID))));
+        // An article without a location counts as read (ADR 0038); a stub has no read state.
+        Field<Boolean> read = DSL.field(ARTICLE.IS_STUB.isFalse()
+                .andNot(UnreadLocations.unreadArticle(ARTICLE.ID)));
         Field<String> anyGroup = DSL.field(DSL.select(DSL.min(NEWSGROUP.NAME))
                 .from(ARTICLE_LOCATION)
                 .join(NEWSGROUP).on(NEWSGROUP.ID.eq(ARTICLE_LOCATION.NEWSGROUP_ID))
@@ -318,19 +373,21 @@ class ThreadListRepository {
     }
 
     /**
-     * Marks every article of the thread as read that is located in the group, is no stub and is not read yet. The
-     * read state belongs to the article, so a crossposted article is read in its other groups as well (ADR 0012).
+     * Marks every article of the thread as read that is located in the group and is not read yet. All locations of
+     * such an article are marked, so a crossposted article is read in its other groups as well (ADR 0038).
      */
-    void markThreadRead(long threadRootId, long groupId, long readAt) {
-        database.insertInto(READ_STATE, READ_STATE.ARTICLE_ID, READ_STATE.READ_AT)
-                .select(DSL.select(ARTICLE.ID, DSL.val(readAt))
-                        .from(ARTICLE_LOCATION)
-                        .join(ARTICLE).on(ARTICLE.ID.eq(ARTICLE_LOCATION.ARTICLE_ID))
-                        .where(ARTICLE_LOCATION.NEWSGROUP_ID.eq((int) groupId))
-                        .and(ARTICLE.THREAD_ROOT_ID.eq((int) threadRootId).or(ARTICLE.ID.eq((int) threadRootId)))
-                        .and(ARTICLE.IS_STUB.isFalse())
-                        .andNotExists(DSL.selectOne().from(READ_STATE)
-                                .where(READ_STATE.ARTICLE_ID.eq(ARTICLE.ID))))
+    void markThreadRead(long threadRootId, long groupId) {
+        ArticleLocation marked = ARTICLE_LOCATION.as("marked_location");
+        database.update(marked)
+                .set(marked.UNREAD, false)
+                .where(UnreadLocations.unread(marked))
+                .and(marked.ARTICLE_ID.in(DSL.select(ARTICLE.ID)
+                        // A cross join keeps the order for SQLite: the articles of the thread first.
+                        .from(ARTICLE)
+                        .crossJoin(ARTICLE_LOCATION)
+                        .where(ARTICLE.THREAD_ROOT_ID.eq((int) threadRootId).or(ARTICLE.ID.eq((int) threadRootId)))
+                        .and(ARTICLE_LOCATION.ARTICLE_ID.eq(ARTICLE.ID))
+                        .and(ARTICLE_LOCATION.NEWSGROUP_ID.eq((int) groupId))))
                 .execute();
     }
 }

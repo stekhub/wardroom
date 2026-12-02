@@ -26,7 +26,8 @@ Fetching and caching article content, extracting and decoding the plain-text bod
 **Read state**
 
 - An article is marked read when its body has been displayed on the thread page.
-- "Mark as unread" in the menu of an article removes its read state again ([spec 014](../014-next-unread-and-mark-as-unread/spec.md)).
+- "Mark as unread" in the menu of an article marks it as unread again ([spec 014](../014-next-unread-and-mark-as-unread/spec.md)).
+- The read state is stored with each location of the article, and all of them are marked together ([ADR 0038](../../architecture/decisions/0038-read-state-on-the-article-location.md)). An article without a location counts as read.
 
 **Body extraction and decoding**
 

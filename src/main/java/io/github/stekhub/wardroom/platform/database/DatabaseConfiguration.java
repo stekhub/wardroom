@@ -33,7 +33,7 @@ class DatabaseConfiguration {
         HikariConfig pool = new HikariConfig();
         pool.setPoolName("wardroom-db");
         pool.setMaximumPoolSize(POOL_SIZE);
-        pool.setDataSource(sqliteDataSource(properties.databaseFile().toString()));
+        pool.setDataSource(new LockWaitRecovery(sqliteDataSource(properties.databaseFile().toString())));
         return new HikariDataSource(pool);
     }
 
@@ -45,10 +45,14 @@ class DatabaseConfiguration {
      * and SQLite does not wait in that case.
      */
     static SQLiteDataSource sqliteDataSource(String databaseFile) {
+        return sqliteDataSource(databaseFile, BUSY_TIMEOUT_MILLIS);
+    }
+
+    static SQLiteDataSource sqliteDataSource(String databaseFile, int busyTimeoutMillis) {
         SQLiteConfig config = new SQLiteConfig();
         config.enforceForeignKeys(true);
         config.setJournalMode(SQLiteConfig.JournalMode.WAL);
-        config.setBusyTimeout(BUSY_TIMEOUT_MILLIS);
+        config.setBusyTimeout(busyTimeoutMillis);
         config.setTransactionMode(SQLiteConfig.TransactionMode.IMMEDIATE);
         SQLiteDataSource dataSource = new SQLiteDataSource(config);
         dataSource.setUrl("jdbc:sqlite:" + databaseFile);

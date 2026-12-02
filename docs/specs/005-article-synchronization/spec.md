@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-18
-- Related: brief §3.3, §3.6, §9, [ADR 0005](../../architecture/decisions/0005-nntp-client-library.md), [ADR 0006](../../architecture/decisions/0006-resilience.md), [ADR 0012](../../architecture/decisions/0012-data-model.md), [ADR 0013](../../architecture/decisions/0013-synchronization-and-caching.md), [ADR 0019](../../architecture/decisions/0019-initial-sync-depth-instance-only.md), [ADR 0020](../../architecture/decisions/0020-scheduled-group-list-refresh.md), [ADR 0021](../../architecture/decisions/0021-jump-to-date.md), [ADR 0023](../../architecture/decisions/0023-cache-size-limit.md), [ADR 0034](../../architecture/decisions/0034-cache-size-limit-can-be-switched-off.md), [spec 004](../004-subscriptions/spec.md)
+- Related: brief §3.3, §3.6, §9, [ADR 0005](../../architecture/decisions/0005-nntp-client-library.md), [ADR 0006](../../architecture/decisions/0006-resilience.md), [ADR 0012](../../architecture/decisions/0012-data-model.md), [ADR 0013](../../architecture/decisions/0013-synchronization-and-caching.md), [ADR 0019](../../architecture/decisions/0019-initial-sync-depth-instance-only.md), [ADR 0020](../../architecture/decisions/0020-scheduled-group-list-refresh.md), [ADR 0021](../../architecture/decisions/0021-jump-to-date.md), [ADR 0023](../../architecture/decisions/0023-cache-size-limit.md), [ADR 0034](../../architecture/decisions/0034-cache-size-limit-can-be-switched-off.md), [ADR 0038](../../architecture/decisions/0038-read-state-on-the-article-location.md), [ADR 0039](../../architecture/decisions/0039-first-synchronization-arrives-read.md), [spec 004](../004-subscriptions/spec.md)
 
 ## Scope
 
@@ -28,8 +28,8 @@ Fetching article overviews of subscribed groups: the background schedule, the fi
 **Synchronizing one group**
 
 1. `GROUP` reads the article count, low and high watermark, which are stored on the group.
-2. Without any synchronized range (first synchronization): fetch the overviews from `max(low, high − depth + 1)` to `high`, where depth is `sync.initial_depth` (default 500, range 50–10,000).
-3. Otherwise: fetch the overviews from the end of the newest range + 1 to `high`, in chunks of 1,000, oldest first.
+2. Without any synchronized range (first synchronization): fetch the overviews from `max(low, high − depth + 1)` to `high`, where depth is `sync.initial_depth` (default 500, range 50–10,000). The articles it stores are read (ADR 0039).
+3. Otherwise: fetch the overviews from the end of the newest range + 1 to `high`, in chunks of 1,000, oldest first. The articles it stores are unread.
 4. After each chunk, its articles and the extended range are stored in one transaction, so an interrupted synchronization continues where it stopped.
 5. On success `last_synced_at` is set and `last_sync_error` cleared, and the group's threads are recomputed (threading specification).
 
@@ -56,7 +56,7 @@ Fetching article overviews of subscribed groups: the background schedule, the fi
 **Expiry and renumbering**
 
 - When the low watermark rises, locations below it are marked expired; their cached content stays readable.
-- When the high watermark is lower than the end of the newest range, the server has renumbered the group. The group's locations and ranges are deleted with the unsubscribe cleanup steps 2–4, keeping the subscription ([data model](../../architecture/data-model.md#lifecycle-rules)), and a first synchronization runs. Read state of articles not fetched again is lost.
+- When the high watermark is lower than the end of the newest range, the server has renumbered the group. The group's locations and ranges are deleted with the unsubscribe cleanup steps 2–4, keeping the subscription ([data model](../../architecture/data-model.md#lifecycle-rules)), and a first synchronization runs, whose articles arrive read (ADR 0039). The read state from before is lost.
 
 **Cache size limit**
 
@@ -177,14 +177,15 @@ Jump and extend run during the request and return when the overviews are stored.
 
 Integration tests against a real SQLite database and the mock NNTP server (ADR 0008):
 
-- First synchronization fetches the newest `depth` overviews; a group with fewer articles fetches all.
+- First synchronization fetches the newest `depth` overviews; a group with fewer articles fetches all. Its articles are read; the articles of the next synchronization are unread.
 - Incremental synchronization fetches only new numbers, in chunks; an interruption after a chunk resumes from there.
 - A crosspost gets a second location; a stub is filled in; a known article arriving under another number in the same group keeps one location with the new number.
 - Field order from `LIST OVERVIEW.FMT`, and the fallback when it is not supported; `XOVER` fallback.
 - Load older stops at the low watermark and merges with the neighboring range.
 - Articles newly stored by load older and jump to date are read; articles already stored keep their read state.
+- A known article that gets a location in another group has the read state of its other locations there; a known article without a location is read.
 - Jump to date: finds the right end in a group with ascending dates; tolerates wrong dates and empty windows; a day before the oldest article fetches nothing and returns its date; an end inside an existing range fetches nothing; the fetch stops at the range below and merges with it; probes are not stored.
-- Expiry marks locations below the new low watermark; renumbering resets the group and runs a first synchronization.
+- Expiry marks locations below the new low watermark; renumbering resets the group and runs a first synchronization, whose articles are read.
 - `411`, `481`, timeouts and an open circuit breaker produce the documented status.
 - At most `max_connections − 1` background connections per server; an interactive action gets a connection while all groups are synchronizing.
 - Overlapping runs are skipped; settings are validated against their ranges.

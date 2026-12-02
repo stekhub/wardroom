@@ -82,7 +82,8 @@ class SynchronizationAutomaticTest {
 
         assertThat(subscription.get("sync").get("lastSyncedAt").isNull()).isFalse();
         assertThat(subscription.get("sync").get("error").isNull()).isTrue();
-        assertThat(subscription.get("unreadCount").asInt()).isEqualTo(2);
+        // The articles of a first synchronization are not new to the owner (ADR 0039).
+        assertThat(subscription.get("unreadCount").asInt()).isZero();
         assertThat(support.ranges(groupId)).containsExactly("151-200");
         assertThat(support.commands("GROUP")).hasSize(1);
         assertThat(database.fetchCount(SUBSCRIPTION)).isEqualTo(1);

@@ -1,7 +1,7 @@
 package io.github.stekhub.wardroom.groups.internal;
 
 import io.github.stekhub.wardroom.groups.GroupSynchronization;
-import io.github.stekhub.wardroom.groups.ThreadRecomputation;
+import io.github.stekhub.wardroom.groups.internal.GroupFailures.GroupBeingRemovedException;
 import io.github.stekhub.wardroom.groups.internal.GroupFailures.GroupNotFoundException;
 import io.github.stekhub.wardroom.groups.internal.GroupFailures.GroupNotSubscribedException;
 import io.github.stekhub.wardroom.groups.internal.GroupFailures.GroupRemovedException;
@@ -23,7 +23,7 @@ class SubscriptionService {
     private final SubscriptionRepository subscriptionRepository;
     private final TransactionOperations transactionOperations;
     private final GroupSynchronization groupSynchronization;
-    private final ThreadRecomputation threadRecomputation;
+    private final GroupRemoval groupRemoval;
 
     List<SubscriptionResponse> subscriptions() {
         Set<Long> synchronizingGroupIds = groupSynchronization.synchronizingGroupIds();
@@ -38,8 +38,9 @@ class SubscriptionService {
      * subscription is handed to the synchronization once it is stored; the first synchronization runs in the
      * background.
      *
-     * @throws GroupNotFoundException when no group has this ID
-     * @throws GroupRemovedException  when the server no longer lists the group
+     * @throws GroupNotFoundException      when no group has this ID
+     * @throws GroupRemovedException       when the server no longer lists the group
+     * @throws GroupBeingRemovedException  when the group was unsubscribed and its articles are not removed yet
      */
     void subscribe(long groupId) {
         boolean added = Boolean.TRUE.equals(transactionOperations.execute(status -> {
@@ -50,6 +51,10 @@ class SubscriptionService {
             }
             if (groupState.removed()) {
                 throw new GroupRemovedException();
+            }
+            if (subscriptionRepository.isBeingRemoved(groupId)) {
+                // Old read states and numbers must not meet a new first synchronization (ADR 0043).
+                throw new GroupBeingRemovedException();
             }
             subscriptionRepository.subscribe(groupId);
             return true;
@@ -62,14 +67,16 @@ class SubscriptionService {
 
     /**
      * Unsubscribing from a group that is not subscribed has no effect. A running synchronization of the group is
-     * cancelled first, so that it cannot store articles after the cleanup.
+     * cancelled first, so that it cannot store articles afterwards. The subscription is gone when this returns;
+     * the articles of the group are removed in the background (ADR 0043).
      *
      * @throws GroupNotFoundException when no group has this ID
      */
     void unsubscribe(long groupId) {
         boolean removed = groupSynchronization.withoutSynchronization(groupId, () -> removeSubscription(groupId));
         if (removed) {
-            log.info("The group {} was unsubscribed and its cached articles were removed", groupId);
+            log.info("The group {} was unsubscribed; its articles are removed in the background", groupId);
+            groupRemoval.removeSoon();
         }
     }
 
@@ -80,9 +87,7 @@ class SubscriptionService {
             if (!groupState.subscribed()) {
                 return false;
             }
-            threadRecomputation.forgetThreadsOfGroup(groupId);
             subscriptionRepository.unsubscribe(groupId);
-            threadRecomputation.threadArticlesWithoutPlace();
             return true;
         }));
     }
@@ -92,15 +97,14 @@ class SubscriptionService {
      * @throws GroupNotSubscribedException when the group is not subscribed
      */
     void markAllRead(long groupId) {
-        long now = System.currentTimeMillis();
         transactionOperations.executeWithoutResult(status -> {
             GroupState groupState = subscriptionRepository.findGroupState(groupId)
                     .orElseThrow(GroupNotFoundException::new);
             if (!groupState.subscribed()) {
                 throw new GroupNotSubscribedException();
             }
-            int marked = subscriptionRepository.markAllRead(groupId, now);
-            log.debug("{} articles of the group {} were marked as read", marked, groupId);
+            int marked = subscriptionRepository.markAllRead(groupId);
+            log.debug("{} locations of the articles of the group {} were marked as read", marked, groupId);
         });
     }
 }

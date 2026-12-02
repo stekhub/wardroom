@@ -5,13 +5,15 @@ import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE;
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_LOCATION;
 import static io.github.stekhub.wardroom.jooq.Tables.IGNORE_RULE;
 import static io.github.stekhub.wardroom.jooq.Tables.NEWSGROUP;
-import static io.github.stekhub.wardroom.jooq.Tables.READ_STATE;
 import static io.github.stekhub.wardroom.jooq.Tables.SUBSCRIPTION;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.stekhub.wardroom.TestThreadSummaries;
+import io.github.stekhub.wardroom.TestArticleContent;
 import io.github.stekhub.wardroom.IntegrationTest;
 import io.github.stekhub.wardroom.TestBrowser;
 import io.github.stekhub.wardroom.TestInstallation;
+import io.github.stekhub.wardroom.TestReadState;
 import io.github.stekhub.wardroom.ignoring.IgnoreFilters;
 import io.github.stekhub.wardroom.ignoring.SubjectWords;
 import io.github.stekhub.wardroom.nntp.mock.MockNntpServer;
@@ -262,18 +264,21 @@ class SearchTest {
         int articleId = article("<a>", "Hello", "Ada <ada@example.org>", null);
         assertThat(found("lighthouse")).isEmpty();
 
-        database.update(ARTICLE).set(ARTICLE.BODY_TEXT, "The lighthouse is lit.")
-                .where(ARTICLE.ID.eq(articleId)).execute();
+        TestArticleContent.store(database, articleId, null, "The lighthouse is lit.");
         assertThat(found("lighthouse")).as("after the content was fetched").containsExactly(articleId);
 
         cacheRepository.clearContent(List.of(articleId));
         assertThat(found("lighthouse")).as("after the cache cleanup").isEmpty();
         assertThat(found("hello")).as("the subject stays").containsExactly(articleId);
 
+        // An article that is deleted with its content: the index is told the text it had (ADR 0041).
+        TestArticleContent.store(database, articleId, null, "The harbour is dark.");
         database.deleteFrom(ARTICLE_LOCATION).where(ARTICLE_LOCATION.ARTICLE_ID.eq(articleId)).execute();
         database.deleteFrom(ARTICLE).where(ARTICLE.ID.eq(articleId)).execute();
+        assertThat(TestArticleContent.exists(database, articleId)).as("the content goes with the article").isFalse();
         article("<b>", "Another", "Ada <ada@example.org>", null);
         assertThat(found("hello")).as("after the article was deleted").isEmpty();
+        assertThat(found("harbour")).as("after the article was deleted").isEmpty();
         // Fails when the index does not agree with the articles.
         database.execute("INSERT INTO article_search (article_search) VALUES ('integrity-check')");
     }
@@ -444,14 +449,11 @@ class SearchTest {
     }
 
     private List<Integer> readArticleIds() {
-        return database.select(READ_STATE.ARTICLE_ID).from(READ_STATE).fetch(READ_STATE.ARTICLE_ID);
+        return TestReadState.readArticleIds(database);
     }
 
     private void markRead(int articleId) {
-        database.insertInto(READ_STATE)
-                .set(READ_STATE.ARTICLE_ID, articleId)
-                .set(READ_STATE.READ_AT, 1L)
-                .execute();
+        TestReadState.markRead(database, articleId);
     }
 
     private int subscribedGroup(String name) {
@@ -496,7 +498,7 @@ class SearchTest {
                 .returning(ARTICLE.ID)
                 .fetchSingle().getId();
         if (bodyText != null) {
-            database.update(ARTICLE).set(ARTICLE.BODY_TEXT, bodyText).where(ARTICLE.ID.eq(articleId)).execute();
+            TestArticleContent.store(database, articleId, null, bodyText);
         }
         locate(articleId, inGroupId);
         return articleId;
@@ -507,7 +509,9 @@ class SearchTest {
                 .set(ARTICLE_LOCATION.NEWSGROUP_ID, inGroupId)
                 .set(ARTICLE_LOCATION.ARTICLE_NUMBER, nextNumber++)
                 .set(ARTICLE_LOCATION.ARTICLE_ID, articleId)
+                .set(ARTICLE_LOCATION.UNREAD, TestReadState.ofNewLocation(database, articleId))
                 .execute();
+        TestThreadSummaries.rebuild(database);
     }
 
     private int idOf(String messageId) {

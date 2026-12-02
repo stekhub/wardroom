@@ -90,13 +90,29 @@ class UpgradeTest {
                         "<reply@example.org>|0|Re: Sailing at night|1|1|",
                         "<missing@example.org>|1||||",
                         "<own@example.org>|0|My own post||4|1");
-        assertThat(queryStrings("SELECT body_text || '|' || body_flowed || '|' || content_fetched_at || '|'"
-                + " || author_key FROM article WHERE id = 1"))
-                .containsExactly("We left the harbour after dark.|1|1700000000000|jane@example.org");
-        assertThat(queryStrings("SELECT article_number || '|' || article_id FROM article_location ORDER BY id"))
-                .containsExactly("4999999999|1", "5000000000|2");
-        assertThat(queryStrings("SELECT article_id || '|' || read_at FROM read_state"))
-                .containsExactly("1|1700000001000");
+        assertThat(queryStrings("SELECT author_key FROM article WHERE id = 1")).containsExactly("jane@example.org");
+        assertThat(queryStrings("SELECT article_id || '|' || coalesce(raw_headers, '') || '|' || body_text || '|'"
+                + " || body_flowed || '|' || fetched_at || '|' || article_date FROM article_content"
+                + " ORDER BY article_id"))
+                .as("the cached content is in its own table (ADR 0041), with the date of its article")
+                .containsExactly(
+                        "1|Subject: Sailing at night|We left the harbour after dark.|1|1700000000000|1699999990000",
+                        "4||Posted from here.|0|1700000000000|1699999999000");
+        assertThat(queryStrings("SELECT name FROM pragma_table_info('article')"
+                + " WHERE name IN ('raw_headers', 'body_text', 'content_fetched_at')"))
+                .as("the article has no content columns any more").isEmpty();
+        assertThat(queryStrings("SELECT article_number || '|' || article_id || '|' || unread FROM article_location"
+                + " ORDER BY id"))
+                .as("the read state is with the locations (ADR 0038): the first article was read, the second not")
+                .containsExactly("4999999999|1|0", "5000000000|2|1");
+        assertThat(queryStrings("SELECT name FROM sqlite_master WHERE name = 'read_state'")).isEmpty();
+        assertThat(queryStrings("SELECT newsgroup_id || '|' || thread_root_id || '|' || card_article_id || '|'"
+                + " || card_number || '|' || card_date || '|' || message_count || '|' || latest_activity"
+                + " FROM thread_summary"))
+                .as("the threads of the groups are stored (ADR 0042): the own post has no location and no thread yet")
+                .containsExactly("1|1|1|4999999999|1699999990000|2|1699999995000");
+        assertThat(queryStrings("SELECT value FROM app_setting WHERE key = 'thread_summary.built_by'"))
+                .containsExactly("migration");
         assertThat(queryStrings("SELECT kind || '|' || value || '|' || label || '|' || created_at"
                 + " FROM ignore_rule WHERE kind IN ('AUTHOR', 'THREAD') ORDER BY id"))
                 .containsExactly("AUTHOR|troll@example.org|A Troll|1700000002000",
@@ -108,6 +124,7 @@ class UpgradeTest {
                 .as("the search finds the text that was stored before the upgrade").containsExactly("1");
         assertThat(queryStrings("SELECT rowid FROM article_search WHERE article_search MATCH '\"sailing\"'"
                 + " ORDER BY rowid")).containsExactly("1", "2");
+        execute("INSERT INTO article_search (article_search) VALUES ('integrity-check')");
         execute("INSERT INTO ignore_rule (kind, value, label, created_at, newsgroup_id)"
                 + " VALUES ('SUBJECT', 'spam', 'Spam', 1700000004000, 1)");
         assertThat(queryStrings("SELECT count(*) FROM ignore_rule WHERE kind = 'GROUP'"))

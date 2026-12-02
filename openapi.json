@@ -858,6 +858,9 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "moreUnread" : {
+            "type" : "boolean"
+          },
           "name" : {
             "description" : "Comes from the server; to be shown as text only",
             "type" : "string"
@@ -883,7 +886,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "groupId", "name", "postingStatus", "removed", "serverId", "sync", "unreadCount" ],
+        "required" : [ "groupId", "moreUnread", "name", "postingStatus", "removed", "serverId", "sync", "unreadCount" ],
         "type" : "object"
       },
       "SubscriptionSyncStatus" : {
@@ -2075,7 +2078,7 @@
             "description" : "No group has this ID"
           }
         },
-        "summary" : "Unsubscribes from the group and deletes its cached articles and their read state",
+        "summary" : "Unsubscribes from the group. Its cached articles and their read state are deleted in the background",
         "tags" : [ "Subscriptions" ]
       },
       "put" : {
@@ -2111,7 +2114,7 @@
                 }
               }
             },
-            "description" : "The server no longer lists the group"
+            "description" : "The server no longer lists the group, or the group was unsubscribed and its articles are still being removed"
           }
         },
         "summary" : "Subscribes to the group",

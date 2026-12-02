@@ -88,6 +88,8 @@ class GroupSynchronizer {
         }
 
         Optional<SyncedRange> newestRange = syncedArticleRepository.findNewestRange(groupId);
+        // The articles of a first synchronization are not new to the owner: they arrive read (ADR 0039).
+        boolean firstSynchronization = newestRange.isEmpty();
         long rangeContinuesAt = newestRange.map(range -> range.lastNumber() + 1)
                 .orElse(Math.max(lowWatermark, highWatermark - initialDepth + 1));
         // Below the low watermark the server has nothing; asking for these numbers would only cost commands.
@@ -99,7 +101,7 @@ class GroupSynchronizer {
             long chunkLast = Math.min(chunkFirst + CHUNK_SIZE - 1, highWatermark);
             List<NntpOverview> overviews = new ArrayList<>();
             client.overviews(chunkFirst, chunkLast, overviews::add);
-            if (!storeChunk(groupId, chunkFirst, chunkLast, overviews, progress)) {
+            if (!storeChunk(groupId, chunkFirst, chunkLast, overviews, firstSynchronization, progress)) {
                 return End.NOT_SUBSCRIBED;
             }
             threads.recomputeGroup(groupId);
@@ -154,15 +156,16 @@ class GroupSynchronizer {
     /**
      * Stores the articles of a chunk and the extended range in one transaction.
      *
+     * @param arriveRead whether the new articles of the chunk are read
      * @return {@code false} when the group is not subscribed any more; nothing was stored then
      */
     private boolean storeChunk(long groupId, long chunkFirst, long chunkLast, List<NntpOverview> overviews,
-            Progress progress) {
+            boolean arriveRead, Progress progress) {
         return Boolean.TRUE.equals(transactionOperations.execute(status -> {
             if (subscribedGroups.find(groupId).isEmpty()) {
                 return false;
             }
-            StoredChunk storedChunk = syncedArticleRepository.storeOverviews(groupId, overviews);
+            StoredChunk storedChunk = syncedArticleRepository.storeOverviews(groupId, overviews, arriveRead);
             syncedArticleRepository.extendNewestRange(groupId, chunkFirst, chunkLast);
             progress.overviewsFetched += overviews.size();
             progress.newArticles += storedChunk.newArticles();

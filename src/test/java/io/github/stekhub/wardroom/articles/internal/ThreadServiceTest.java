@@ -9,8 +9,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
+import io.github.stekhub.wardroom.TestThreadSummaries;
 import io.github.stekhub.wardroom.IntegrationTest;
 import io.github.stekhub.wardroom.TestBrowser;
 import io.github.stekhub.wardroom.TestInstallation;
@@ -276,6 +279,8 @@ class ThreadServiceTest {
     @Test
     void anArticleWithoutAPlaceIsAThreadOfItsOwnUntilItIsThreaded() {
         int articleId = article(groupId, 1, "<a>", "Hello", null, 100L);
+        // The test stored the article itself; the synchronization writes its thread with it (ADR 0042).
+        TestThreadSummaries.rebuild(database);
 
         assertThat(threadRepository.findThreads(groupId))
                 .containsExactly(new GroupThread(articleId, articleId, 1, 100L));
@@ -343,12 +348,24 @@ class ThreadServiceTest {
     // Failures
 
     @Test
+    void aGroupInWhichNoArticleGotAPlaceIsNotReadForTheSubjectFallback() {
+        // The fallback reads every thread root of the group; a synchronization that found nothing must not.
+        ThreadRepository emptyRepository = mock(ThreadRepository.class);
+        ThreadService service = new ThreadService(emptyRepository, mock(ThreadSummaryRepository.class),
+                TransactionOperations.withoutTransaction());
+
+        service.recomputeGroup(groupId);
+
+        verify(emptyRepository, never()).findFallbackCandidates(groupId);
+    }
+
+    @Test
     void aFailedRecomputationOfAGroupIsLoggedAndNotPassedOn(CapturedOutput output) {
         ThreadRepository failingRepository = mock(ThreadRepository.class);
         when(failingRepository.findUnthreaded(anyLong(), anyInt())).thenThrow(new IllegalStateException("broken"));
         when(failingRepository.findGroupsWithArticles()).thenReturn(List.of(1L));
         ThreadService failingService = new ThreadService(failingRepository,
-                TransactionOperations.withoutTransaction());
+                mock(ThreadSummaryRepository.class), TransactionOperations.withoutTransaction());
 
         assertThatCode(() -> failingService.recomputeGroup(1)).doesNotThrowAnyException();
         assertThat(output.getOut()).contains("The threads of group 1 could not be recomputed");

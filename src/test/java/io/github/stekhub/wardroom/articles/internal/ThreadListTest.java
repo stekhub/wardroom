@@ -5,14 +5,15 @@ import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE;
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_LOCATION;
 import static io.github.stekhub.wardroom.jooq.Tables.IGNORE_RULE;
 import static io.github.stekhub.wardroom.jooq.Tables.NEWSGROUP;
-import static io.github.stekhub.wardroom.jooq.Tables.READ_STATE;
 import static io.github.stekhub.wardroom.jooq.Tables.SUBSCRIPTION;
 import static io.github.stekhub.wardroom.jooq.Tables.SYNCED_RANGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.stekhub.wardroom.TestArticleContent;
 import io.github.stekhub.wardroom.IntegrationTest;
 import io.github.stekhub.wardroom.TestBrowser;
 import io.github.stekhub.wardroom.TestInstallation;
+import io.github.stekhub.wardroom.TestReadState;
 import io.github.stekhub.wardroom.ignoring.IgnoreFilters;
 import io.github.stekhub.wardroom.nntp.mock.MockNntpServer;
 import io.github.stekhub.wardroom.nntp.mock.MockReply;
@@ -111,9 +112,9 @@ class ThreadListTest {
         database.update(ARTICLE)
                 .set(ARTICLE.FROM, "Jane Doe <Jane@Example.org>")
                 .set(ARTICLE.AUTHOR_KEY, "jane@example.org")
-                .set(ARTICLE.BODY_TEXT, "> a quote\nI have been   comparing\nthe two.\n-- \nJane")
                 .where(ARTICLE.ID.eq(cachedId))
                 .execute();
+        TestArticleContent.store(database, cachedId, null, "> a quote\nI have been   comparing\nthe two.\n-- \nJane");
         threadAll();
 
         JsonNode items = threads(Map.of("sort", "newest")).get("items");
@@ -587,14 +588,11 @@ class ThreadListTest {
     }
 
     private List<Integer> readArticleIds() {
-        return database.select(READ_STATE.ARTICLE_ID).from(READ_STATE).fetch(READ_STATE.ARTICLE_ID);
+        return TestReadState.readArticleIds(database);
     }
 
     private void markRead(int articleId) {
-        database.insertInto(READ_STATE)
-                .set(READ_STATE.ARTICLE_ID, articleId)
-                .set(READ_STATE.READ_AT, 1L)
-                .execute();
+        TestReadState.markRead(database, articleId);
     }
 
     private long range(int ofGroupId, long firstNumber, long lastNumber) {
@@ -644,6 +642,7 @@ class ThreadListTest {
                 .set(ARTICLE_LOCATION.NEWSGROUP_ID, inGroupId)
                 .set(ARTICLE_LOCATION.ARTICLE_NUMBER, number)
                 .set(ARTICLE_LOCATION.ARTICLE_ID, articleId)
+                .set(ARTICLE_LOCATION.UNREAD, TestReadState.ofNewLocation(database, articleId))
                 .execute();
     }
 

@@ -93,8 +93,7 @@ class RangeLoader {
         List<NntpOverview> overviews = fetch(client, fetchFirst, fetchLast);
         SyncedRange grownRange = transactionOperations.execute(status -> {
             requireSubscribed(groupId);
-            StoredChunk storedChunk = syncedArticleRepository.storeOverviews(groupId, overviews,
-                    System.currentTimeMillis());
+            StoredChunk storedChunk = syncedArticleRepository.storeOverviews(groupId, overviews, true);
             SyncedRange storedRange = syncedArticleRepository.growRange(groupId, rangeId, fetchFirst,
                     range.lastNumber());
             logStep(group, "Load older", fetchFirst, fetchLast, overviews.size(), storedChunk, storedRange);
@@ -143,8 +142,7 @@ class RangeLoader {
             List<NntpOverview> overviews = fetch(client, fetchFirst, fetchLast);
             range = transactionOperations.execute(status -> {
                 requireSubscribed(groupId);
-                StoredChunk storedChunk = syncedArticleRepository.storeOverviews(groupId, overviews,
-                        System.currentTimeMillis());
+                StoredChunk storedChunk = syncedArticleRepository.storeOverviews(groupId, overviews, true);
                 long rangeId = syncedArticleRepository.insertRange(groupId, fetchFirst, fetchLast);
                 SyncedRange storedRange = syncedArticleRepository.growRange(groupId, rangeId, fetchFirst,
                         fetchLast);

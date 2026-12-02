@@ -1,6 +1,6 @@
 # 0018. No user reference on per-user data in the MVP
 
-- Status: Accepted
+- Status: Accepted; the table `read_state` superseded by [0038](0038-read-state-on-the-article-location.md)
 - Date: 2026-11-18
 - Supersedes: the per-user data part of [ADR 0012](0012-data-model.md)
 

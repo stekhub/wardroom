@@ -60,6 +60,8 @@ Wardroom can show a group the way classic newsreaders do: a compact list of subj
 - **Ignore a group** with the button with the crossed-out eye in its row. The group no longer appears in the list. A group you are subscribed to cannot be ignored.
 - **A few groups are ignored from the start:** `misc.phone.mobile.android`, `alt.dvdnordic.org`, `free.usenet`, `free.pt`, `a2i.b`, `zzz.3`, `de.comp.os.ms-windows`, `de.alt.sources.amiga`, `aa.alt.dvd` and `ab.alt.bitburger`. To see one of them, remove it in the settings, section "Ignored", list "Groups".
 - A group you are subscribed to always stays in the sidebar.
+- **A group you subscribe to starts without unread articles.** Wardroom fetches its newest articles, and they count as read. The unread count shows what arrives afterwards.
+- **Above 500 unread articles,** the sidebar shows "500+".
 
 ## Searching
 

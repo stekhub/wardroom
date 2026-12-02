@@ -1,9 +1,9 @@
 package io.github.stekhub.wardroom.posting.internal;
 
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE;
+import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_CONTENT;
 import static io.github.stekhub.wardroom.jooq.Tables.NEWSGROUP;
 import static io.github.stekhub.wardroom.jooq.Tables.NNTP_SERVER;
-import static io.github.stekhub.wardroom.jooq.Tables.READ_STATE;
 
 import io.github.stekhub.wardroom.articles.AuthorKey;
 import io.github.stekhub.wardroom.ignoring.SubjectWords;
@@ -78,8 +78,9 @@ class PostingRepository {
     /** @return the article or stub, or empty when no article has this ID */
     Optional<Parent> findParent(long articleId) {
         return database.select(ARTICLE.ID, ARTICLE.MESSAGE_ID, ARTICLE.IS_STUB, ARTICLE.REFERENCES,
-                        ARTICLE.RAW_HEADERS)
+                        ARTICLE_CONTENT.RAW_HEADERS)
                 .from(ARTICLE)
+                .leftJoin(ARTICLE_CONTENT).on(ARTICLE_CONTENT.ARTICLE_ID.eq(ARTICLE.ID))
                 .where(ARTICLE.ID.eq((int) articleId))
                 .fetchOptional(row -> new Parent(row.value1(), row.value2(), Boolean.TRUE.equals(row.value3()),
                         row.value4(), row.value5()));
@@ -112,8 +113,9 @@ class PostingRepository {
     }
 
     /**
-     * Stores an article the server accepted, with its content, as posted from the group and read. It has no place
-     * in a thread yet. A stub with its Message-ID, which a reply that arrived first can have left, is filled in.
+     * Stores an article the server accepted, with its content, as posted from the group. It has no location, so it
+     * counts as read, and it stays read when the synchronization finds it (ADR 0038). It has no place in a thread
+     * yet. A stub with its Message-ID, which a reply that arrived first can have left, is filled in.
      *
      * @return the ID of the article
      */
@@ -138,22 +140,22 @@ class PostingRepository {
                 .set(ARTICLE.REFERENCES, references)
                 .set(ARTICLE.BYTES, composed.bytes())
                 .set(ARTICLE.LINES, composed.lines())
-                .set(ARTICLE.RAW_HEADERS, composed.headers())
-                // Stored text has line feeds as line endings, as the text of a fetched article has.
-                .set(ARTICLE.BODY_TEXT, composed.body().replace("\r\n", "\n"))
-                .set(ARTICLE.BODY_FLOWED, true)
-                .set(ARTICLE.BODY_DELSP, false)
-                .set(ARTICLE.BODY_TRUNCATED, false)
-                .set(ARTICLE.OMITTED_PARTS, "[]")
-                .set(ARTICLE.CONTENT_FETCHED_AT, postedAt)
                 .setNull(ARTICLE.CONTENT_UNAVAILABLE_AT)
                 .set(ARTICLE.POSTED_FROM_NEWSGROUP_ID, (int) groupId)
                 .where(ARTICLE.ID.eq(articleId))
                 .execute();
-        database.insertInto(READ_STATE, READ_STATE.ARTICLE_ID, READ_STATE.READ_AT)
-                .values(articleId, postedAt)
-                .onConflict(READ_STATE.ARTICLE_ID)
-                .doNothing()
+        // A stub has no content. Should the article be known with content, the post replaces it.
+        database.deleteFrom(ARTICLE_CONTENT).where(ARTICLE_CONTENT.ARTICLE_ID.eq(articleId)).execute();
+        database.insertInto(ARTICLE_CONTENT)
+                .set(ARTICLE_CONTENT.ARTICLE_ID, articleId)
+                .set(ARTICLE_CONTENT.RAW_HEADERS, composed.headers())
+                // Stored text has line feeds as line endings, as the text of a fetched article has.
+                .set(ARTICLE_CONTENT.BODY_TEXT, composed.body().replace("\r\n", "\n"))
+                .set(ARTICLE_CONTENT.BODY_FLOWED, true)
+                .set(ARTICLE_CONTENT.BODY_DELSP, false)
+                .set(ARTICLE_CONTENT.BODY_TRUNCATED, false)
+                .set(ARTICLE_CONTENT.OMITTED_PARTS, "[]")
+                .set(ARTICLE_CONTENT.FETCHED_AT, postedAt)
                 .execute();
         return articleId;
     }
