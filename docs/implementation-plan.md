@@ -30,7 +30,7 @@ The order in which the MVP is built, and the status of each step. Each step is o
 | 22 | Full-text search | Spec 016 | Done |
 | 23 | Classic view | Spec 019; spec 008 | Done |
 | 24 | Choosing the groups of a post | Spec 024; spec 009 | Done |
-| 25 | Release 1.0 | Spec 025; ADR 0004, 0038, 0039, 0040, 0041, 0042, 0043; CONTRIBUTING | In review |
+| 25 | Release 1.0 | Spec 025; ADR 0004, 0038, 0039, 0040, 0041, 0042, 0043; CONTRIBUTING | Done |
 | 26 | Windows app (after 1.0) | Spec 026; ADR 0036, 0037 | Not started |
 | 27 | Installable web app (after 1.0) | Spec 017 | Not started |
 | 28 | Notifications (after 1.0) | Spec 018 | Not started |
@@ -352,6 +352,12 @@ Decided by the owner on 2026-11-26:
 ## Notes
 
 Progress notes, deviations and findings, newest first.
+
+**Release 1.0.0 (2026-12-02)**
+
+- The owner asked for the release of 1.0.0 on 2026-12-02, after step 25. It has step 25: the hint that a newer version is available, and the changes that keep Wardroom fast with millions of articles (ADR 0038 to 0043).
+- The version in `pom.xml` is `1.0.0` for the release; the tag `v1.0.0` goes on the merge commit (`CONTRIBUTING.md`).
+- The next development version adds the line of 1.0.0 to `UpgradeTest`.
 
 **A connection that waited too long for the write lock, before release 1.0 (2026-12-02)**
 
