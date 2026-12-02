@@ -30,7 +30,7 @@ The order in which the MVP is built, and the status of each step. Each step is o
 | 22 | Full-text search | Spec 016 | Done |
 | 23 | Classic view | Spec 019; spec 008 | Done |
 | 24 | Choosing the groups of a post | Spec 024; spec 009 | Done |
-| 25 | Release 1.0 | Spec 025; ADR 0004; CONTRIBUTING | In review |
+| 25 | Release 1.0 | Spec 025; ADR 0004, 0038, 0039, 0040, 0041, 0042, 0043; CONTRIBUTING | In review |
 | 26 | Windows app (after 1.0) | Spec 026; ADR 0036, 0037 | Not started |
 | 27 | Installable web app (after 1.0) | Spec 017 | Not started |
 | 28 | Notifications (after 1.0) | Spec 018 | Not started |
@@ -259,6 +259,9 @@ Changed by the owner on 2026-11-24, after a comparison with what long-time reade
   - Wardroom never updates itself; it only tells the owner. The user guide explains the update.
   - A setting turns the check off; it is on by default. The user guide says what the check sends: one request with the address of the server and the version of Wardroom, nothing else.
   - Open to a veto: "Dismiss" hides the hint until the next version; a failed check is logged once and tried again the next day, without a message in the browser; once notifications exist (step 28), a new version can also be sent there.
+- Before the release, the read state moves to the article location, a first synchronization arrives read and the unread counts of the sidebar stop at 500 ([ADR 0038](architecture/decisions/0038-read-state-on-the-article-location.md), [ADR 0039](architecture/decisions/0039-first-synchronization-arrives-read.md), [ADR 0040](architecture/decisions/0040-unread-counts-stop-at-500.md)). Decided by the owner on 2026-12-01, after a measurement with large generated databases. It is done before 1.0, so the version that people update from already has this schema.
+- Also before the release, the cached content of an article moves to its own table ([ADR 0041](architecture/decisions/0041-article-content-in-its-own-table.md)). Approved by the owner on 2026-12-02, after a review of the schema and a measurement.
+- Also before the release, the threads of a group are stored for the thread list ([ADR 0042](architecture/decisions/0042-stored-threads-of-a-group.md)). Approved by the owner on 2026-12-02.
 - Then version 1.0.0 is released as described in `CONTRIBUTING.md`.
 
 ### 26 to 30. After 1.0
@@ -349,6 +352,120 @@ Decided by the owner on 2026-11-26:
 ## Notes
 
 Progress notes, deviations and findings, newest first.
+
+**A connection that waited too long for the write lock, before release 1.0 (2026-12-02)**
+
+- Found by running the measurement with the memory settings of the image ([performance measurements](architecture/performance-measurements.md)): after one transaction had waited more than five seconds for the write lock, the login and other requests failed with "cannot commit - no transaction is active" until a restart. The versions before have the same defect.
+- The cause is in the SQLite driver: it notes "auto-commit is off" before it begins the transaction, and keeps the note when the begin fails. The next transaction on the connection is never begun. `LockWaitRecovery` takes the note back; a connection that cannot be corrected is closed, and the pool replaces it.
+- What held the lock that long: the subject fallback, which reads every thread root of a group. It ran with every synchronization, also when nothing was new. Now it runs only for a group in which an article got its place; spec 006 says so.
+- With the memory settings of the image, no use case ran out of memory with 3.4 million articles. In that run the synchronization and the search looked two to three times slower; that was the load and the defect above, not the settings.
+- Measured again after the fixes, on a fresh database of 4.1 million articles, with and without `-XX:TieredStopAtLevel=1`: the option makes the synchronization about 10 % slower and changes nothing else that was measured, and the process holds 75 to 100 MB less with it. No request failed in either run. The image keeps the option.
+
+Decisions made during the work, open to a veto:
+
+- The busy timeout stays at five seconds. A request that waits longer fails once, as before.
+- The subject fallback is still evaluated after every stored chunk and after the first fetch of an article's content. In a group of a million articles this holds the write lock for seconds. Not changed.
+
+**The articles of an unsubscribed group are removed in the background, before release 1.0 (2026-12-02)**
+
+- A measurement with 4 million articles ([performance measurements](architecture/performance-measurements.md)) showed that unsubscribing took 12 to 58 s and held up every other write meanwhile. [ADR 0043](architecture/decisions/0043-articles-of-an-unsubscribed-group-are-removed-in-the-background.md) moves the removal of the articles into a background job; the owner approved its eight points.
+- Unsubscribing deletes the subscription and the synchronized ranges. `GroupRemoval` in the `groups` module removes the rest, 1,000 locations and their whole threads per transaction, after an unsubscribe and at the start.
+- The two statements that read every article are gone from unsubscribing. One such read is left, for articles without any location; it runs in the background and outside a transaction.
+- Measured on the same database: unsubscribing takes 0.01 to 0.02 s. The articles of 250,000 are gone after 117 s, twice the time of the one transaction; other requests took 0.02 to 0.04 s meanwhile, the slowest 1 to 1.8 s.
+- `./mvnw verify` passes: 885 backend tests, 24 frontend test files.
+- Subscribing to a group that is being removed answers `409`. The frontend is unchanged: its message for a failed subscription says "Try again".
+- Removing a server and a renumbered group are unchanged and still one transaction each. A renumbered group of this size would block writes as unsubscribing did; this was not measured.
+
+Decisions made during the work, open to a veto:
+
+- In integration tests the removal runs in the thread that unsubscribed, so the tests see its result. The property is `wardroom.group-removal.background`.
+- After the groups, every run of the job also removes the articles without any location, not only the run at the start. So a stub that was filled in still goes with the next unsubscribe, as before.
+- No table or column says that a group is being removed. A group without a subscription that has locations is removed. A test that stores locations for a group without subscribing to it loses them at the next unsubscribe; one test was changed for this.
+- The synchronized ranges go with the subscription at once, not with the articles.
+- When a batch fails, the job stops and logs the error. It goes on after the next unsubscribe and at the next start.
+
+**The threads of a group are stored, before release 1.0 (2026-12-02)**
+
+Why: every page of a thread list read all articles of its group. The owner approved storing the threads of a group on 2026-12-02 (ADR 0042), so that the list is ready for groups with much history.
+
+Decided with the owner: one row per thread and group in an own table; stored are the card article with its number and date, the message count and the latest activity; no unread count; ignore rules stay a filter when the list is read; all orders and the date view use the rows; the code keeps them, not triggers; the rows are built again after an update, not at every start.
+
+Built:
+
+- Migration V23: the table `thread_summary` with one index per order, filled from the articles.
+- `ThreadSummaryRepository` computes the rows of threads again from their articles. `ThreadRepository` runs every change of a thread root through it; the synchronization says which articles got or lost a location; the database deletes a row with its thread root.
+- `ThreadListRepository` reads a page from the rows, in the order of an index, and computes the unread counts for the threads of the page. "Next unread" starts from the unread locations.
+- `ThreadSummaryStartup` builds the rows again in the background when another version of Wardroom built them last.
+- `TestThreadSummaries` compares the table with the articles after every integration test, with its own SQL. With four write paths switched off one at a time, tests failed each time.
+
+Measured in the application, on a generated database of 2 million articles, in a group of 500,000 articles with 85,000 threads:
+
+| | Before | Now |
+|---|---|---|
+| A page of the thread list, any order | about 1.8 s | 0.01 to 0.06 s |
+| The next unread thread, with 17,000 unread articles in the group | 1.5 s | 0.3 s |
+| Migration V23 | | 29 s |
+
+Not measured: a synchronization that stores many articles, which now writes the rows too; the database of 39 GB.
+
+Added by the AI assistant, open to a veto by the owner:
+
+1. A missing date is stored as the lowest 64-bit number in both date columns.
+2. The migration stores `migration` as the builder of the rows, so the first start after it does not build them a second time.
+3. The stored row also goes when its card article is deleted, not only with its thread root.
+4. `Threads.articlesChangedInGroup` is the one call from outside the `articles` module; the synchronization makes it in the transaction that stores a chunk.
+
+Found and corrected: the error "no such table: article" that was seen in two test runs. It is older than these changes: it exists since the search index (schema 19). A pooled connection that has read the schema before a migration fails once when its first statement afterwards deletes articles. `DatabaseMigrator` now replaces the pooled connections after it applied migrations, and a test fails without that. In use, the error could show once after an update, as a logged failure of the threading at the start.
+
+**Article content in its own table, before release 1.0 (2026-12-02)**
+
+Why: the review of the schema after the read state change showed that the cached text of an article is stored in the row of the article. A measurement with generated data showed that queries which read only the metadata of many articles get slower the more articles have cached content, up to 3 to 5 times. The owner approved the change on 2026-12-02 (ADR 0041).
+
+Built:
+
+- Migration V22: the table `article_content`, filled from `article`; the seven content columns of `article` dropped; the search index reads through the view `article_search_source`, with triggers on both tables.
+- The repositories of the `articles` and `posting` modules read and write the content in `article_content`. The cache cleanup deletes rows and finds the oldest content with the index on `article_date`.
+- `UpgradeTest` checks that the cached content of an installation of each released version is kept and still found by the search.
+
+Tried in the application: a generated database of 1.2 GB with schema 20 (490,000 articles, 147,000 with content) was upgraded in 54 s. Afterwards the sidebar, the thread list, the thread page, a cached article and the search answered, and the search index agreed with the articles.
+
+Added by the AI assistant, open to a veto by the owner:
+
+1. `article_content.article_date`, a copy of the date of the article that two triggers keep, for the order of the cache cleanup. The index of ADR 0023 cannot reach over two tables.
+2. The foreign key of `article_content` has no cascade. A trigger deletes the content before its article, because the search index must be told the text first.
+3. The migration empties `article` and writes its rows again. Dropping the columns alone was measured and left reading slower than before.
+4. `content_unavailable_at` stays in `article`: it belongs to an article without content.
+
+Found:
+
+- The database file grows during the migration, in the trial from 1.2 GB to 1.8 GB. The free pages are used again; the file does not shrink.
+- Once, in one of several runs of the backend tests, `ThreadStartup` logged "no such table: article" at the start of a test with an empty database. The cause was found later and is not this migration; see the note above.
+- The times of single queries differed by a factor of up to three between runs on the computer used. The figures in ADR 0041 are the best of several runs.
+
+**Read state on the article location, before release 1.0 (2026-12-01)**
+
+Why: a measurement with generated databases showed that the unread counts of the sidebar cost as much as the groups are large. With 490,000 articles the sidebar took 2.5 s, with 8.2 million articles (39 GB) 11 minutes. The owner decided to change the schema before 1.0 (ADR 0038, 0039, 0040).
+
+Built:
+
+- Migration V21: the column `article_location.unread`, filled from `read_state`, the index of the unread locations, and `read_state` dropped. On a database with 490,000 articles it took 0.5 s.
+- `UnreadLocations` in the `groups` module builds the conditions; the six repositories that used `read_state` use it. Reading, "mark as unread", "mark thread as read" and "mark all as read" write all locations of an article.
+- The unread count of the sidebar stops at 500; the subscription list has `moreUnread`, and the sidebar shows "500+".
+- A first synchronization stores its articles as read, also after a renumbering.
+- `UpgradeTest` checks that the read state of an installation of each released version is kept.
+
+Measured on the database with 490,000 articles, in the application with the memory settings of the image: the sidebar takes 0.01 s without a rule for an author, a thread or a word, and 0.36 s with one. Not measured in the application: the 39 GB database; there the queries alone took 0.007 s and, with every unread article read, 3.2 s with an empty file cache.
+
+Added by the AI assistant, open to a veto by the owner:
+
+1. A known article that gets a location in another group takes over the read state of its other locations. A known article without a location, as the owner's own post, is read.
+2. An article without a location counts as read. Its menu has no "Mark as unread".
+3. The count looks at the articles only for the kinds of ignore rules that exist.
+4. After a renumbering the articles arrive read as well, because it is a first synchronization.
+5. A first synchronization that is interrupted after a chunk continues as a later one and stores the rest as unread. With the default depth of 500 it has one chunk.
+6. With an ignored author or word, the count needs the card article of the thread of every unread article. It looks at the article itself and the thread root first, and at all articles of the thread only when the root is not in the group.
+
+Found and done later, see the note on the stored threads above: the thread list of a group read every article of the group for each page (7.8 s for a group with 500,000 articles, about 3 minutes for one with 2 million).
 
 **Step 25, release 1.0 (2026-11-30)**
 

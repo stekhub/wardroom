@@ -72,6 +72,7 @@ export function testSubscription(
     postingStatus: 'ALLOWED',
     removed: false,
     unreadCount: 0,
+    moreUnread: false,
     sync: { running: false },
     ...overrides,
   }

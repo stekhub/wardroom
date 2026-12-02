@@ -13,6 +13,7 @@ import io.github.stekhub.wardroom.platform.ProtocolAnomaly;
 import io.github.stekhub.wardroom.platform.ProtocolAnomalyKind;
 import io.github.stekhub.wardroom.platform.ProtocolAnomalyLog;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -48,6 +49,7 @@ class ThreadService implements Threads, ThreadRecomputation {
     static final int PAGE_SIZE = 1_000;
 
     private final ThreadRepository threadRepository;
+    private final ThreadSummaryRepository threadSummaryRepository;
     private final TransactionOperations transactionOperations;
 
     @Override
@@ -63,6 +65,11 @@ class ThreadService implements Threads, ThreadRecomputation {
     @Override
     public void threadArticle(long articleId) {
         rethreadArticle(articleId);
+    }
+
+    @Override
+    public void articlesChangedInGroup(long groupId, Collection<Long> articleIds) {
+        threadSummaryRepository.recompute(threadSummaryRepository.findThreadsOf(groupId, articleIds));
     }
 
     /**
@@ -85,6 +92,16 @@ class ThreadService implements Threads, ThreadRecomputation {
             log.error("The thread of article {} could not be recomputed. The article keeps the place it had.",
                     articleId, e);
         }
+    }
+
+    @Override
+    public List<Long> threadMembersOf(Collection<Long> articleIds) {
+        return threadRepository.findThreadMembers(articleIds);
+    }
+
+    @Override
+    public void forgetThreads(Long groupId, Collection<Long> memberIds) {
+        threadRepository.forgetThreads(groupId, memberIds);
     }
 
     @Override
@@ -113,6 +130,8 @@ class ThreadService implements Threads, ThreadRecomputation {
     public void recomputeAllThreads() {
         transactionOperations.executeWithoutResult(status -> {
             long startedAt = System.currentTimeMillis();
+            // Every article is threaded again below, and the stored threads are written with it.
+            threadSummaryRepository.deleteAll();
             threadRepository.deleteStubs();
             threadRepository.forgetPlaces();
             int threadedArticles = recompute(threadRepository.findGroupsWithArticles());
@@ -125,21 +144,31 @@ class ThreadService implements Threads, ThreadRecomputation {
 
     /**
      * Threads the articles of the groups that have no place, lowest group first, and then evaluates the subject
-     * fallback of each group.
+     * fallback of each group in which an article got its place.
+     *
+     * <p>The subject fallback reads every thread root of its group. A group in which nothing got a place is left
+     * out: what the fallback looks at has not changed there since it was evaluated last, and a synchronization
+     * that finds nothing new would otherwise hold the write lock for as long as the group is large.
      *
      * @return how many articles were threaded
      */
     private int recompute(List<Long> groupIds) {
         ProtocolAnomalyLog anomalyLog = new ProtocolAnomalyLog(log);
         int threadedArticles = 0;
+        List<Long> changedGroupIds = new ArrayList<>();
         for (long groupId : groupIds) {
+            int threadedInGroup = 0;
             int threadedInPage;
             do {
                 threadedInPage = threadPage(groupId, anomalyLog);
-                threadedArticles += threadedInPage;
+                threadedInGroup += threadedInPage;
             } while (threadedInPage > 0);
+            if (threadedInGroup > 0) {
+                changedGroupIds.add(groupId);
+            }
+            threadedArticles += threadedInGroup;
         }
-        for (long groupId : groupIds) {
+        for (long groupId : changedGroupIds) {
             applySubjectFallback(groupId);
         }
         anomalyLog.finish();

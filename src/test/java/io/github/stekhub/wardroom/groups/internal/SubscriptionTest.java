@@ -4,14 +4,17 @@ import static io.github.stekhub.wardroom.groups.internal.GroupListTestSupport.bo
 import static io.github.stekhub.wardroom.groups.internal.GroupListTestSupport.refreshAndWait;
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE;
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_LOCATION;
+import static io.github.stekhub.wardroom.jooq.Tables.IGNORE_RULE;
 import static io.github.stekhub.wardroom.jooq.Tables.NEWSGROUP;
-import static io.github.stekhub.wardroom.jooq.Tables.READ_STATE;
 import static io.github.stekhub.wardroom.jooq.Tables.SUBSCRIPTION;
 import static io.github.stekhub.wardroom.jooq.Tables.SYNCED_RANGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.stekhub.wardroom.TestThreadSummaries;
 import io.github.stekhub.wardroom.IntegrationTest;
 import io.github.stekhub.wardroom.TestBrowser;
+import io.github.stekhub.wardroom.TestReadState;
+import io.github.stekhub.wardroom.articles.AuthorKey;
 import io.github.stekhub.wardroom.nntp.mock.MockNntpServer;
 import io.github.stekhub.wardroom.nntp.mock.MockReply;
 import java.io.IOException;
@@ -39,6 +42,9 @@ class SubscriptionTest {
 
     @Autowired
     DSLContext database;
+
+    @Autowired
+    GroupRemoval groupRemoval;
 
     TestBrowser browser;
     MockNntpServer mockServer;
@@ -108,7 +114,7 @@ class SubscriptionTest {
         assertThat(browser.get("/api/subscriptions")).hasStatusOk().bodyJson().isStrictlyEqualTo("""
                 [{"groupId": %d, "serverId": %d, "name": "comp.lang.java.programmer",
                   "description": "Programming in the Java language.", "postingStatus": "MODERATED",
-                  "removed": false, "unreadCount": 0,
+                  "removed": false, "unreadCount": 0, "moreUnread": false,
                   "sync": {"running": false, "lastSyncedAt": null, "error": null}}]
                 """.formatted(groupId, serverId));
         assertThat(browser.get("/api/servers/" + serverId + "/groups")).hasStatusOk().bodyJson()
@@ -204,6 +210,70 @@ class SubscriptionTest {
         assertThat(subscriptions.get(0).get("unreadCount").asInt()).as("its own and the crosspost").isEqualTo(2);
     }
 
+    // The limit of the unread count (ADR 0040)
+
+    @Test
+    void unreadCountStopsAt500AndSaysWhenThereAreMore() {
+        int exactly500 = storeGroup("example.a-exactly-500");
+        int above500 = storeGroup("example.b-above-500");
+        int few = storeGroup("example.c-few");
+        subscribe(exactly500);
+        subscribe(above500);
+        subscribe(few);
+        storeUnreadArticles(exactly500, 500, "Ann <ann@example.test>");
+        storeUnreadArticles(above500, 501, "Ann <ann@example.test>");
+        storeUnreadArticles(few, 3, "Ann <ann@example.test>");
+
+        JsonNode subscriptions = subscriptions();
+
+        assertThat(subscriptions.get(0).get("unreadCount").asInt()).isEqualTo(500);
+        assertThat(subscriptions.get(0).get("moreUnread").asBoolean()).as("exactly 500 are not more").isFalse();
+        assertThat(subscriptions.get(1).get("unreadCount").asInt()).isEqualTo(500);
+        assertThat(subscriptions.get(1).get("moreUnread").asBoolean()).isTrue();
+        assertThat(subscriptions.get(2).get("unreadCount").asInt()).isEqualTo(3);
+        assertThat(subscriptions.get(2).get("moreUnread").asBoolean()).isFalse();
+    }
+
+    @Test
+    void articlesThatAnIgnoreRuleLeavesOutDoNotUseUpTheLimitOfTheUnreadCount() {
+        int belowLimit = storeGroup("example.a-below");
+        int aboveLimit = storeGroup("example.b-above");
+        subscribe(belowLimit);
+        subscribe(aboveLimit);
+        // The ignored articles come first, so a count that stopped at the first 501 unread would see only them.
+        storeUnreadArticles(belowLimit, 520, "Troll <troll@example.test>");
+        storeUnreadArticles(belowLimit, 40, "Ann <ann@example.test>");
+        storeUnreadArticles(aboveLimit, 520, "Troll <troll@example.test>");
+        storeUnreadArticles(aboveLimit, 501, "Ann <ann@example.test>");
+        database.insertInto(IGNORE_RULE)
+                .set(IGNORE_RULE.KIND, "AUTHOR")
+                .set(IGNORE_RULE.VALUE, "troll@example.test")
+                .set(IGNORE_RULE.LABEL, "Troll")
+                .set(IGNORE_RULE.CREATED_AT, 1L)
+                .execute();
+
+        JsonNode subscriptions = subscriptions();
+
+        assertThat(subscriptions.get(0).get("unreadCount").asInt()).isEqualTo(40);
+        assertThat(subscriptions.get(0).get("moreUnread").asBoolean()).isFalse();
+        assertThat(subscriptions.get(1).get("unreadCount").asInt()).isEqualTo(500);
+        assertThat(subscriptions.get(1).get("moreUnread").asBoolean()).isTrue();
+    }
+
+    @Test
+    void markAllReadClearsACountAboveTheLimit() {
+        int groupId = storeGroup("example.talk");
+        subscribe(groupId);
+        storeUnreadArticles(groupId, 700, "Ann <ann@example.test>");
+
+        assertThat(browser.post(markAllReadPath(groupId))).hasStatus(HttpStatus.NO_CONTENT);
+
+        JsonNode subscription = subscriptions().get(0);
+        assertThat(subscription.get("unreadCount").asInt()).isZero();
+        assertThat(subscription.get("moreUnread").asBoolean()).isFalse();
+        assertThat(TestReadState.unreadLocations(database)).isZero();
+    }
+
     // Mark all as read
 
     @Test
@@ -224,17 +294,12 @@ class SubscriptionTest {
         storeLocation(groupId, 4, stub);
         int elsewhere = storeArticle("<elsewhere@example.test>", false);
         storeLocation(otherGroupId, 2, elsewhere);
-        long before = System.currentTimeMillis();
 
         assertThat(browser.post(markAllReadPath(groupId))).hasStatus(HttpStatus.NO_CONTENT);
 
-        assertThat(readArticles()).containsExactlyInAnyOrder(plainArticle, crosspost, readBefore);
-        assertThat(database.select(READ_STATE.READ_AT).from(READ_STATE)
-                .where(READ_STATE.ARTICLE_ID.eq(plainArticle)).fetchSingle().value1())
-                .isBetween(before, System.currentTimeMillis());
-        assertThat(database.select(READ_STATE.READ_AT).from(READ_STATE)
-                .where(READ_STATE.ARTICLE_ID.eq(readBefore)).fetchSingle().value1())
-                .as("an article that was read keeps its time").isEqualTo(1_795_000_000_000L);
+        assertThat(TestReadState.readArticleIds(database)).contains(plainArticle, crosspost, readBefore);
+        assertThat(TestReadState.unreadArticleIds(database)).as("only the article of the other group")
+                .containsExactly(elsewhere);
         JsonNode subscriptions = subscriptions();
         assertThat(subscriptions.get(1).get("unreadCount").asInt()).isZero();
         assertThat(subscriptions.get(0).get("unreadCount").asInt()).as("the crosspost is read there too")
@@ -303,6 +368,100 @@ class SubscriptionTest {
         assertThat(database.fetchCount(ARTICLE)).isEqualTo(1);
     }
 
+    // The removal of the articles after an unsubscribe (ADR 0043)
+
+    @Test
+    void anUnsubscribedGroupWhoseArticlesAreNotRemovedYetIsHiddenAndCannotBeSubscribedAgain() {
+        int groupId = storeGroup("example.talk");
+        int otherGroupId = storeGroup("example.misc");
+        subscribe(groupId);
+        subscribe(otherGroupId);
+        storeUnreadArticles(groupId, 3, "Ada <ada@example.org>");
+        storeUnreadArticles(otherGroupId, 2, "Ada <ada@example.org>");
+        // As right after an unsubscribe, before the removal in the background got to the group.
+        database.deleteFrom(SUBSCRIPTION).where(SUBSCRIPTION.NEWSGROUP_ID.eq(groupId)).execute();
+
+        assertThat(names(subscriptions())).containsExactly("example.misc");
+        assertThat(browser.put(subscriptionPath(groupId))).hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().extractingPath("$.detail")
+                .isEqualTo("The articles of this group are still being removed. Try again in a moment.");
+        assertThat(database.fetchCount(SUBSCRIPTION)).isEqualTo(1);
+
+        groupRemoval.removeSoon();
+
+        assertThat(database.fetchCount(ARTICLE_LOCATION, ARTICLE_LOCATION.NEWSGROUP_ID.eq(groupId))).isZero();
+        assertThat(database.fetchCount(ARTICLE)).as("the articles of the other group stay").isEqualTo(2);
+        assertThat(browser.put(subscriptionPath(groupId))).hasStatus(HttpStatus.NO_CONTENT);
+    }
+
+    @Test
+    void theArticlesOfAnUnsubscribedGroupAreRemovedABatchAtATime() {
+        int groupId = storeGroup("example.talk");
+        subscribe(groupId);
+        storeUnreadArticles(groupId, GroupRemoval.BATCH_SIZE + 200, "Ada <ada@example.org>");
+        database.deleteFrom(SUBSCRIPTION).where(SUBSCRIPTION.NEWSGROUP_ID.eq(groupId)).execute();
+
+        assertThat(groupRemoval.removeBatch(groupId)).isEqualTo(GroupRemoval.BATCH_SIZE);
+        assertThat(database.fetchCount(ARTICLE)).as("the rest waits for the next batch").isEqualTo(200);
+        assertThat(database.fetchCount(ARTICLE_LOCATION)).isEqualTo(200);
+        assertThat(groupRemoval.removeBatch(groupId)).isEqualTo(200);
+        assertThat(groupRemoval.removeBatch(groupId)).as("nothing is left").isEqualTo(-1);
+        assertThat(database.fetchCount(ARTICLE)).isZero();
+    }
+
+    @Test
+    void aBatchRemovesWholeThreadsAndKeepsWhatIsAlsoInAnotherGroup() {
+        int groupId = storeGroup("example.talk");
+        int otherGroupId = storeGroup("example.misc");
+        subscribe(groupId);
+        subscribe(otherGroupId);
+        int root = storeArticle("<root@example.test>", false);
+        int reply = storeArticle("<reply@example.test>", false);
+        int crosspostedReply = storeArticle("<crossposted@example.test>", false);
+        database.update(ARTICLE).set(ARTICLE.THREAD_ROOT_ID, root).execute();
+        database.update(ARTICLE).set(ARTICLE.PARENT_ID, root).where(ARTICLE.ID.ne(root)).execute();
+        storeLocation(groupId, 1, root);
+        storeLocation(groupId, 2, reply);
+        storeLocation(groupId, 3, crosspostedReply);
+        storeLocation(otherGroupId, 1, crosspostedReply);
+        database.deleteFrom(SUBSCRIPTION).where(SUBSCRIPTION.NEWSGROUP_ID.eq(groupId)).execute();
+
+        assertThat(groupRemoval.removeBatch(groupId)).isEqualTo(2);
+
+        assertThat(database.select(ARTICLE.ID).from(ARTICLE).where(ARTICLE.IS_STUB.isFalse()).fetch(ARTICLE.ID))
+                .containsExactly(crosspostedReply);
+        assertThat(database.select(ARTICLE_LOCATION.NEWSGROUP_ID).from(ARTICLE_LOCATION)
+                .fetch(ARTICLE_LOCATION.NEWSGROUP_ID)).containsExactly(otherGroupId);
+        assertThat(database.select(ARTICLE.THREAD_ROOT_ID).from(ARTICLE).where(ARTICLE.ID.eq(crosspostedReply))
+                .fetchOne(ARTICLE.THREAD_ROOT_ID))
+                .as("the article that stays has a place in a thread again").isNotNull();
+    }
+
+    @Test
+    void aSubscribedGroupIsNeverRemoved() {
+        int groupId = storeGroup("example.talk");
+        subscribe(groupId);
+        storeUnreadArticles(groupId, 3, "Ada <ada@example.org>");
+
+        assertThat(groupRemoval.removeBatch(groupId)).isEqualTo(-1);
+        groupRemoval.removeSoon();
+
+        assertThat(database.fetchCount(ARTICLE)).isEqualTo(3);
+    }
+
+    @Test
+    void aRemovalThatWasInterruptedGoesOnAtTheStart() {
+        int groupId = storeGroup("example.talk");
+        subscribe(groupId);
+        storeUnreadArticles(groupId, 3, "Ada <ada@example.org>");
+        database.deleteFrom(SUBSCRIPTION).where(SUBSCRIPTION.NEWSGROUP_ID.eq(groupId)).execute();
+
+        groupRemoval.removeAtStart();
+
+        assertThat(database.fetchCount(ARTICLE)).isZero();
+        assertThat(database.fetchCount(ARTICLE_LOCATION)).isZero();
+    }
+
     // Removing the server (spec 002)
 
     @Test
@@ -319,7 +478,6 @@ class SubscriptionTest {
         assertThat(database.fetchCount(SUBSCRIPTION)).isZero();
         assertThat(database.fetchCount(ARTICLE_LOCATION)).isZero();
         assertThat(database.fetchCount(ARTICLE)).isZero();
-        assertThat(database.fetchCount(READ_STATE)).isZero();
         assertThat(database.fetchCount(SYNCED_RANGE)).isZero();
         assertThat(database.fetchCount(NEWSGROUP)).isZero();
         assertThat(browser.get("/api/subscriptions")).hasStatusOk().bodyJson().isStrictlyEqualTo("[]");
@@ -350,7 +508,7 @@ class SubscriptionTest {
     }
 
     private List<Integer> readArticles() {
-        return database.select(READ_STATE.ARTICLE_ID).from(READ_STATE).fetch(READ_STATE.ARTICLE_ID);
+        return TestReadState.readArticleIds(database);
     }
 
     private int groupId(String name) {
@@ -381,7 +539,32 @@ class SubscriptionTest {
                 .set(ARTICLE_LOCATION.NEWSGROUP_ID, groupId)
                 .set(ARTICLE_LOCATION.ARTICLE_NUMBER, articleNumber)
                 .set(ARTICLE_LOCATION.ARTICLE_ID, articleId)
+                .set(ARTICLE_LOCATION.UNREAD, TestReadState.ofNewLocation(database, articleId))
                 .execute();
+        TestThreadSummaries.rebuild(database);
+    }
+
+    /** Stores unread articles of one author, each a thread of its own, after the articles the group has. */
+    private void storeUnreadArticles(int groupId, int count, String from) {
+        long firstNumber = database.fetchCount(ARTICLE_LOCATION, ARTICLE_LOCATION.NEWSGROUP_ID.eq(groupId)) + 1L;
+        database.transaction(transaction -> {
+            for (long number = firstNumber; number < firstNumber + count; number++) {
+                int articleId = transaction.dsl().insertInto(ARTICLE)
+                        .set(ARTICLE.MESSAGE_ID, "<" + groupId + "." + number + "@example.test>")
+                        .set(ARTICLE.IS_STUB, false)
+                        .set(ARTICLE.FROM, from)
+                        .set(ARTICLE.AUTHOR_KEY, AuthorKey.of(from))
+                        .returning(ARTICLE.ID)
+                        .fetchSingle().getId();
+                transaction.dsl().insertInto(ARTICLE_LOCATION)
+                        .set(ARTICLE_LOCATION.NEWSGROUP_ID, groupId)
+                        .set(ARTICLE_LOCATION.ARTICLE_NUMBER, number)
+                        .set(ARTICLE_LOCATION.ARTICLE_ID, articleId)
+                        .set(ARTICLE_LOCATION.UNREAD, true)
+                        .execute();
+            }
+        });
+        TestThreadSummaries.rebuild(database);
     }
 
     private void storeRange(int groupId, long firstNumber, long lastNumber) {
@@ -393,9 +576,6 @@ class SubscriptionTest {
     }
 
     private void markRead(int articleId) {
-        database.insertInto(READ_STATE)
-                .set(READ_STATE.ARTICLE_ID, articleId)
-                .set(READ_STATE.READ_AT, 1_795_000_000_000L)
-                .execute();
+        TestReadState.markRead(database, articleId);
     }
 }

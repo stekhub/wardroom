@@ -1,8 +1,8 @@
 package io.github.stekhub.wardroom.sync.internal;
 
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE;
+import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_LOCATION;
 import static io.github.stekhub.wardroom.jooq.Tables.NNTP_SERVER;
-import static io.github.stekhub.wardroom.jooq.Tables.READ_STATE;
 import static io.github.stekhub.wardroom.jooq.Tables.SYNCED_RANGE;
 import static io.github.stekhub.wardroom.sync.internal.SynchronizationTestSupport.TIMEOUT;
 import static io.github.stekhub.wardroom.sync.internal.SynchronizationTestSupport.datedOverview;
@@ -11,6 +11,7 @@ import static io.github.stekhub.wardroom.sync.internal.SynchronizationTestSuppor
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.github.stekhub.wardroom.TestReadState;
 import io.github.stekhub.wardroom.IntegrationTest;
 import io.github.stekhub.wardroom.TestBrowser;
 import io.github.stekhub.wardroom.TestInstallation;
@@ -139,19 +140,32 @@ class RangeLoadTest {
                 .execute();
         database.insertInto(ARTICLE).set(ARTICLE.MESSAGE_ID, "<known@example.org>").set(ARTICLE.IS_STUB, false)
                 .set(ARTICLE.SUBJECT, "Stored before").execute();
+        int otherGroupId = support.subscribe("example.misc");
+        int unreadElsewhere = database.insertInto(ARTICLE).set(ARTICLE.MESSAGE_ID, "<unread-elsewhere@example.org>")
+                .set(ARTICLE.IS_STUB, false).returning(ARTICLE.ID).fetchSingle().getId();
+        database.insertInto(ARTICLE_LOCATION).set(ARTICLE_LOCATION.NEWSGROUP_ID, otherGroupId)
+                .set(ARTICLE_LOCATION.ARTICLE_NUMBER, 5L).set(ARTICLE_LOCATION.ARTICLE_ID, unreadElsewhere)
+                .set(ARTICLE_LOCATION.UNREAD, true).execute();
         mockServer.on("OVER 901-950").reply(overviews(
                 overview(920, "<stub@example.org>"),
                 overview(930, "<known@example.org>"),
+                overview(935, "<unread-elsewhere@example.org>"),
                 overview(940, "<old@example.org>")));
 
         assertThat(extend(groupId, newestRangeId(groupId))).hasStatusOk();
 
-        assertThat(readMessageIds()).containsExactly("<old@example.org>", "<stub@example.org>");
+        // A known article without a location is read, as the owner's own post is (ADR 0038). The article that is
+        // unread in the other group is unread here as well.
+        assertThat(readMessageIds()).containsExactly("<known@example.org>", "<old@example.org>",
+                "<stub@example.org>");
+        assertThat(TestReadState.isUnread(database, unreadElsewhere)).isTrue();
+        assertThat(database.fetchCount(ARTICLE_LOCATION, ARTICLE_LOCATION.ARTICLE_ID.eq(unreadElsewhere)
+                .and(ARTICLE_LOCATION.UNREAD.isTrue()))).as("unread in both groups").isEqualTo(2);
         assertThat(database.fetchValue(ARTICLE.IS_STUB, ARTICLE.MESSAGE_ID.eq("<stub@example.org>"))).isFalse();
         assertThat(database.fetchValue(ARTICLE.SUBJECT, ARTICLE.MESSAGE_ID.eq("<known@example.org>")))
                 .isEqualTo("Stored before");
-        assertThat(support.locationNumbers(groupId)).containsExactly(920L, 930L, 940L, 960L);
-        // The article of the first synchronization and the one that was known before.
+        assertThat(support.locationNumbers(groupId)).containsExactly(920L, 930L, 935L, 940L, 960L);
+        // The article the group had before and the one that is unread in the other group.
         assertThat(support.subscription(groupId).get("unreadCount").asInt()).isEqualTo(2);
     }
 
@@ -412,6 +426,8 @@ class RangeLoadTest {
         JsonNode subscription = support.synchronize(groupId);
         assertThat(subscription.get("sync").get("error").isNull()).isTrue();
         assertThat(support.ranges(groupId)).containsExactly("951-1000");
+        // Its article is unread, as one that arrived later, so the tests see what a load step leaves unread.
+        TestReadState.markAllUnread(database);
         return groupId;
     }
 
@@ -450,8 +466,8 @@ class RangeLoadTest {
 
     /** @return the Message-IDs of the articles that are read, in order */
     private List<String> readMessageIds() {
-        return database.select(ARTICLE.MESSAGE_ID).from(READ_STATE)
-                .join(ARTICLE).on(ARTICLE.ID.eq(READ_STATE.ARTICLE_ID))
+        return database.select(ARTICLE.MESSAGE_ID).from(ARTICLE)
+                .where(ARTICLE.ID.in(TestReadState.readArticleIds(database)))
                 .orderBy(ARTICLE.MESSAGE_ID)
                 .fetch(ARTICLE.MESSAGE_ID);
     }

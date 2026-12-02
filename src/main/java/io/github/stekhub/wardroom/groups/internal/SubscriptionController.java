@@ -41,7 +41,8 @@ class SubscriptionController {
     @ApiResponse(responseCode = "204", description = "The group is subscribed; it may have been so before")
     @ApiResponse(responseCode = "404", description = "No group has this ID", content = @Content(
             mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(responseCode = "409", description = "The server no longer lists the group", content = @Content(
+    @ApiResponse(responseCode = "409", description = "The server no longer lists the group, or the group was "
+            + "unsubscribed and its articles are still being removed", content = @Content(
             mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @PutMapping("/api/groups/{groupId}/subscription")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -49,7 +50,8 @@ class SubscriptionController {
         subscriptionService.subscribe(groupId);
     }
 
-    @Operation(summary = "Unsubscribes from the group and deletes its cached articles and their read state",
+    @Operation(summary = "Unsubscribes from the group. Its cached articles and their read state are "
+            + "deleted in the background",
             operationId = "unsubscribe")
     @ApiResponse(responseCode = "204", description = "The group is not subscribed; it may not have been before")
     @ApiResponse(responseCode = "404", description = "No group has this ID", content = @Content(

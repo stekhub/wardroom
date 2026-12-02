@@ -1,6 +1,6 @@
 # 0023. Cache size limit
 
-- Status: Accepted
+- Status: Accepted; the partial index on `article(date)` superseded by [0041](0041-article-content-in-its-own-table.md)
 - Date: 2026-11-18
 - Supersedes: the deferred "general cleanup rule" in [ADR 0013](0013-synchronization-and-caching.md)
 

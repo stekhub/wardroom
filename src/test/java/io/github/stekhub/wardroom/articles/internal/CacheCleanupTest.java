@@ -12,6 +12,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.stekhub.wardroom.TestThreadSummaries;
+import io.github.stekhub.wardroom.TestArticleContent;
 import io.github.stekhub.wardroom.IntegrationTest;
 import io.github.stekhub.wardroom.TestBrowser;
 import io.github.stekhub.wardroom.TestInstallation;
@@ -132,6 +134,31 @@ class CacheCleanupTest {
     }
 
     @Test
+    void theContentHasTheDateOfItsArticleAndFollowsIt() {
+        int articleId = locatedArticle(1000L, false);
+        assertThat(TestArticleContent.articleDate(database, articleId))
+                .as("the database copies the date when content is stored (ADR 0041)").isEqualTo(1000L);
+
+        // As when a stub with content is filled in.
+        database.update(ARTICLE).set(ARTICLE.DATE, 3000L).where(ARTICLE.ID.eq(articleId)).execute();
+        TestThreadSummaries.rebuild(database);
+
+        assertThat(TestArticleContent.articleDate(database, articleId)).isEqualTo(3000L);
+    }
+
+    @Test
+    void theOldestContentIsFoundWithItsIndex() {
+        List<String> plan = database.fetch("EXPLAIN QUERY PLAN SELECT article_content.article_id"
+                        + " FROM article_content JOIN article ON article.id = article_content.article_id"
+                        + " ORDER BY article_content.article_date, article_content.article_id LIMIT 1000")
+                .getValues("detail", String.class);
+
+        // Without a step that sorts: the cleanup reads only as many rows as it deletes.
+        assertThat(plan).anyMatch(step -> step.contains("article_content_date"))
+                .noneMatch(step -> step.contains("TEMP B-TREE"));
+    }
+
+    @Test
     void contentTheServerStillHasGoesBeforeContentItNoLongerHas() {
         int expiredOldId = locatedArticle(1000L, true);
         int withoutLocationId = article("<without-location>", 2000L, null);
@@ -215,19 +242,16 @@ class CacheCleanupTest {
     }
 
     private int article(String messageId, Long date, Integer postedFromGroupId) {
-        return database.insertInto(ARTICLE)
+        int articleId = database.insertInto(ARTICLE)
                 .set(ARTICLE.MESSAGE_ID, messageId)
                 .set(ARTICLE.IS_STUB, false)
                 .set(ARTICLE.SUBJECT, "An article")
                 .set(ARTICLE.DATE, date)
-                .set(ARTICLE.RAW_HEADERS, "Subject: An article\r\n")
-                .set(ARTICLE.BODY_TEXT, BODY)
-                .set(ARTICLE.BODY_FLOWED, false)
-                .set(ARTICLE.OMITTED_PARTS, "[]")
-                .set(ARTICLE.CONTENT_FETCHED_AT, 1L)
                 .set(ARTICLE.POSTED_FROM_NEWSGROUP_ID, postedFromGroupId)
                 .returning(ARTICLE.ID)
                 .fetchSingle().getId();
+        TestArticleContent.store(database, articleId, "Subject: An article\r\n", BODY);
+        return articleId;
     }
 
     private void locate(int articleId, boolean expired) {
@@ -237,20 +261,10 @@ class CacheCleanupTest {
                 .set(ARTICLE_LOCATION.ARTICLE_ID, articleId)
                 .set(ARTICLE_LOCATION.EXPIRED_AT, expired ? 1L : null)
                 .execute();
+        TestThreadSummaries.rebuild(database);
     }
 
     private boolean hasContent(int articleId) {
-        return database.select(ARTICLE.BODY_TEXT, ARTICLE.RAW_HEADERS, ARTICLE.OMITTED_PARTS,
-                        ARTICLE.CONTENT_FETCHED_AT)
-                .from(ARTICLE)
-                .where(ARTICLE.ID.eq(articleId))
-                .fetchSingle(row -> {
-                    boolean anyValue = row.value1() != null || row.value2() != null || row.value3() != null
-                            || row.value4() != null;
-                    boolean everyValue = row.value1() != null && row.value2() != null && row.value3() != null
-                            && row.value4() != null;
-                    assertThat(anyValue).as("content is there completely or not at all").isEqualTo(everyValue);
-                    return everyValue;
-                });
+        return TestArticleContent.exists(database, articleId);
     }
 }

@@ -5,11 +5,14 @@ import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE;
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_LOCATION;
 import static io.github.stekhub.wardroom.jooq.Tables.NEWSGROUP;
 import static io.github.stekhub.wardroom.jooq.Tables.NNTP_SERVER;
-import static io.github.stekhub.wardroom.jooq.Tables.READ_STATE;
 import static io.github.stekhub.wardroom.jooq.Tables.SUBSCRIPTION;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.github.stekhub.wardroom.TestThreadSummaries;
+import io.github.stekhub.wardroom.TestArticleContent;
+import io.github.stekhub.wardroom.jooq.tables.records.ArticleContentRecord;
+import io.github.stekhub.wardroom.TestReadState;
 import io.github.stekhub.wardroom.IntegrationTest;
 import io.github.stekhub.wardroom.TestBrowser;
 import io.github.stekhub.wardroom.TestInstallation;
@@ -170,10 +173,13 @@ class PostingTest {
         assertThat(stored.getReferences()).isNull();
         assertThat(stored.getThreadRootId()).isEqualTo(stored.getId());
         assertThat(stored.getPostedFromNewsgroupId()).isEqualTo(groupId);
-        assertThat(stored.getBodyFlowed()).isTrue();
-        assertThat(stored.getBodyText()).startsWith("First line\n.second line starts with a dot\n");
-        assertThat(stored.getRawHeaders()).isEqualTo(headers);
-        assertThat(database.fetchCount(READ_STATE, READ_STATE.ARTICLE_ID.eq(stored.getId()))).isEqualTo(1);
+        ArticleContentRecord storedContent = TestArticleContent.find(database, stored.getId());
+        assertThat(storedContent.getBodyFlowed()).isTrue();
+        assertThat(storedContent.getBodyText()).startsWith("First line\n.second line starts with a dot\n");
+        assertThat(storedContent.getRawHeaders()).isEqualTo(headers);
+        assertThat(storedContent.getArticleDate()).isEqualTo(stored.getDate());
+        assertThat(TestReadState.isUnread(database, stored.getId())).as("the owner's own post is read")
+                .isFalse();
 
         // The thread page shows the discussion although the server does not list the article yet.
         JsonNode thread = body(expectOk(browser.get(threadPath(stored.getId()))));
@@ -693,15 +699,18 @@ class PostingTest {
                 .set(ARTICLE.AUTHOR_KEY, "ada@example.org")
                 .set(ARTICLE.REFERENCES, references)
                 .set(ARTICLE.DATE, 86_400_000L)
-                .set(ARTICLE.RAW_HEADERS, rawHeaders == null ? null : PARENT_HEADERS + rawHeaders)
-                .set(ARTICLE.BODY_TEXT, rawHeaders == null ? null : "Hello")
                 .returning(ARTICLE.ID)
                 .fetchSingle().getId();
+        if (rawHeaders != null) {
+            TestArticleContent.store(database, articleId, PARENT_HEADERS + rawHeaders, "Hello");
+        }
         database.insertInto(ARTICLE_LOCATION)
                 .set(ARTICLE_LOCATION.NEWSGROUP_ID, groupId)
                 .set(ARTICLE_LOCATION.ARTICLE_NUMBER, number)
                 .set(ARTICLE_LOCATION.ARTICLE_ID, articleId)
+                .set(ARTICLE_LOCATION.UNREAD, TestReadState.ofNewLocation(database, articleId))
                 .execute();
+        TestThreadSummaries.rebuild(database);
         return articleId;
     }
 }

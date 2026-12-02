@@ -1,6 +1,6 @@
 # 0012. Data model
 
-- Status: Accepted; per-user data superseded by [0018](0018-no-user-reference-in-mvp.md)
+- Status: Accepted; per-user data superseded by [0018](0018-no-user-reference-in-mvp.md), read state by [0038](0038-read-state-on-the-article-location.md) and [0039](0039-first-synchronization-arrives-read.md), the content columns of `article` by [0041](0041-article-content-in-its-own-table.md)
 - Date: 2026-11-18
 
 ## Context

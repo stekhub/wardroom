@@ -42,18 +42,18 @@ What follows from it: benefits, costs, rules to follow.
 | [0009](0009-packaging-and-deployment.md) | Packaging and deployment | Accepted; architectures superseded by 0024 |
 | [0010](0010-http-transport-security.md) | HTTP transport security | Accepted |
 | [0011](0011-licensing.md) | Licensing, attribution and trademarks | Accepted |
-| [0012](0012-data-model.md) | Data model | Accepted; per-user data superseded by 0018 |
+| [0012](0012-data-model.md) | Data model | Accepted; per-user data superseded by 0018, read state by 0038 and 0039, content columns by 0041 |
 | [0013](0013-synchronization-and-caching.md) | Synchronization and caching | Accepted; parts superseded by 0019, 0020, 0021, 0023 |
 | [0014](0014-plain-text-article-display.md) | Plain-text article display | Accepted; links and quote display in spec 007 |
 | [0015](0015-account-setup-and-recovery.md) | Account setup and recovery | Accepted; recovery superseded by 0017 |
 | [0016](0016-nntp-transport-security.md) | NNTP transport security | Accepted |
 | [0017](0017-password-reset.md) | Password reset | Accepted |
-| [0018](0018-no-user-reference-in-mvp.md) | No user reference on per-user data in the MVP | Accepted |
+| [0018](0018-no-user-reference-in-mvp.md) | No user reference on per-user data in the MVP | Accepted; the table `read_state` superseded by 0038 |
 | [0019](0019-initial-sync-depth-instance-only.md) | Initial synchronization depth as an instance setting only | Accepted |
 | [0020](0020-scheduled-group-list-refresh.md) | Scheduled group list refresh | Accepted |
 | [0021](0021-jump-to-date.md) | Jump to date and multiple synchronized ranges | Accepted; read state superseded by 0022, direction of the jump and "load more" by 0033 |
-| [0022](0022-older-articles-arrive-read.md) | Older articles arrive read | Accepted |
-| [0023](0023-cache-size-limit.md) | Cache size limit | Accepted; "always applies" superseded by 0034 |
+| [0022](0022-older-articles-arrive-read.md) | Older articles arrive read | Accepted; where the read state is stored superseded by 0038, the first synchronization by 0039 |
+| [0023](0023-cache-size-limit.md) | Cache size limit | Accepted; "always applies" superseded by 0034, the partial index by 0041 |
 | [0024](0024-arm64-image.md) | ARM64 image | Accepted |
 | [0025](0025-external-encryption-key.md) | External encryption key | Accepted; documentation location superseded by 0031, the cost of a lost key by 0035 |
 | [0026](0026-nntp-timeouts-and-retry-values.md) | NNTP timeouts and retry values | Accepted |
@@ -68,3 +68,9 @@ What follows from it: benefits, costs, rules to follow.
 | [0035](0035-two-factor-authentication.md) | Two-factor authentication with TOTP | Accepted |
 | [0036](0036-windows-app.md) | Windows app with a desktop mode | Accepted |
 | [0037](0037-key-protection-with-dpapi.md) | Key protection with DPAPI in the desktop mode | Accepted |
+| [0038](0038-read-state-on-the-article-location.md) | Read state on the article location | Accepted |
+| [0039](0039-first-synchronization-arrives-read.md) | The articles of a first synchronization arrive read | Accepted |
+| [0040](0040-unread-counts-stop-at-500.md) | The unread counts of the sidebar stop at 500 | Accepted |
+| [0041](0041-article-content-in-its-own-table.md) | Article content in its own table | Accepted |
+| [0042](0042-stored-threads-of-a-group.md) | The threads of a group are stored | Accepted |
+| [0043](0043-articles-of-an-unsubscribed-group-are-removed-in-the-background.md) | The articles of an unsubscribed group are removed in the background | Accepted |

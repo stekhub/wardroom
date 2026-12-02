@@ -35,6 +35,15 @@ final class GroupFailures {
         }
     }
 
+    /** The articles of an unsubscribed group are removed in the background; until then it stays so (ADR 0043). */
+    static class GroupBeingRemovedException extends ErrorResponseException {
+
+        GroupBeingRemovedException() {
+            super(HttpStatus.CONFLICT, ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                    "The articles of this group are still being removed. Try again in a moment."), null);
+        }
+    }
+
     static class GroupNotSubscribedException extends ErrorResponseException {
 
         GroupNotSubscribedException() {

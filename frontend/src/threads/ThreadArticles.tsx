@@ -465,7 +465,7 @@ export function ThreadArticles({
               onIgnoreAuthor(row.article)
             }}
             markedUnread={markedUnreadIds.has(row.article.id)}
-            canMarkUnread={!row.article.isStub && isRead(row.article)}
+            canMarkUnread={!row.article.isStub && !row.article.sent && isRead(row.article)}
             onMarkUnread={() => void markUnread(row.article)}
             replies={replies}
             replyingToId={replyingToId}
@@ -494,7 +494,10 @@ interface ArticleRowProps {
   onIgnoreAuthor: () => void
   /** Whether the owner marked the article as unread on this page; it stays unread while shown. */
   markedUnread: boolean
-  /** Whether "Mark as unread" is offered: the article is read (spec 014). */
+  /**
+   * Whether "Mark as unread" is offered: the article is read (spec 014). The owner's own post that
+   * the server does not list yet has no location to mark, so it is not offered there (ADR 0038).
+   */
   canMarkUnread: boolean
   onMarkUnread: () => void
   replies: ReplyContext

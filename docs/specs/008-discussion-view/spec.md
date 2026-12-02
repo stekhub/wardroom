@@ -74,7 +74,7 @@ The thread list of a group with its cards, sorting and paging; the date view; th
 - Opening a thread does not mark it read; each article is marked read when its body is displayed (spec 007).
 - "Mark all as read" in the group header works as in spec 004.
 - "Mark thread as read" marks every unread non-stub article of the thread located in the group as read, without confirmation. Crossposts are marked read in all groups, as for "mark all as read". There is no undo.
-- Articles stored by load older and jump to date arrive read (ADR 0022).
+- Articles stored by load older and jump to date arrive read (ADR 0022), and so do the articles of a first synchronization ([ADR 0039](../../architecture/decisions/0039-first-synchronization-arrives-read.md)).
 
 **Updates**
 
@@ -154,7 +154,9 @@ All endpoints require a session ([spec 001](../001-user-authentication/spec.md))
 
 ## Technical design
 
-- The thread list is computed by one query per page, grouping the group's located non-stub articles by `thread_root_id`; the cursor is keyset-based on the sort key and `rootId`. An index on `article.thread_root_id` supports it.
+- The thread list reads a page from the stored threads of the group, `thread_summary`, in the order of one of its indexes ([ADR 0042](../../architecture/decisions/0042-stored-threads-of-a-group.md)). The cursor is keyset-based on the sort key and `rootId`, so a page begins at its place in the index.
+- What the owner ignores is left out while the page is read. The unread count of a card is computed for the threads of the page.
+- "Next unread" looks only at the threads that have an unread location in the group.
 - The thread page returns the whole tree in one response; text is loaded per article (spec 007). If very large threads become slow to render, rendering only what is on screen can be added later.
 - The frontend notices finished synchronizations through the subscription list it already polls (spec 004) and then shows the "new discussions" button instead of refetching the list.
 - Relative times, indentation and collapsing are computed in the frontend.
@@ -162,6 +164,7 @@ All endpoints require a session ([spec 001](../001-user-authentication/spec.md))
 ## Data model changes
 
 - Index on `article.thread_root_id`.
+- Table `thread_summary` with one row per thread and group, and one index per order of the list ([ADR 0042](../../architecture/decisions/0042-stored-threads-of-a-group.md)).
 
 ## Error handling
 

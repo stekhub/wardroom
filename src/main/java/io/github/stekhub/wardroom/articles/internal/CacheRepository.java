@@ -1,6 +1,7 @@
 package io.github.stekhub.wardroom.articles.internal;
 
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE;
+import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_CONTENT;
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_LOCATION;
 
 import java.util.List;
@@ -45,28 +46,22 @@ class CacheRepository {
                         .where(ARTICLE_LOCATION.ARTICLE_ID.eq(ARTICLE.ID))
                         .and(ARTICLE_LOCATION.EXPIRED_AT.isNull()))
                 : DSL.noCondition();
-        // SQLite sorts NULL first in ascending order, which is the order ADR 0023 asks for.
-        return database.select(ARTICLE.ID)
-                .from(ARTICLE)
-                .where(ARTICLE.CONTENT_FETCHED_AT.isNotNull())
-                .and(onServer)
+        // The content has the date of its article, with an index in this order (ADR 0041). SQLite sorts NULL first
+        // in ascending order, which is the order ADR 0023 asks for.
+        return database.select(ARTICLE_CONTENT.ARTICLE_ID)
+                .from(ARTICLE_CONTENT)
+                .join(ARTICLE).on(ARTICLE.ID.eq(ARTICLE_CONTENT.ARTICLE_ID))
+                .where(onServer)
                 .and(DSL.not(waitingForLocation))
-                .orderBy(ARTICLE.DATE.asc(), ARTICLE.ID.asc())
+                .orderBy(ARTICLE_CONTENT.ARTICLE_DATE.asc(), ARTICLE_CONTENT.ARTICLE_ID.asc())
                 .limit(limit)
-                .fetch(ARTICLE.ID);
+                .fetch(ARTICLE_CONTENT.ARTICLE_ID);
     }
 
     /** Deletes the cached content of the articles. They behave like articles that were never opened. */
     void clearContent(List<Integer> articleIds) {
-        database.update(ARTICLE)
-                .setNull(ARTICLE.RAW_HEADERS)
-                .setNull(ARTICLE.BODY_TEXT)
-                .setNull(ARTICLE.BODY_FLOWED)
-                .setNull(ARTICLE.BODY_DELSP)
-                .setNull(ARTICLE.BODY_TRUNCATED)
-                .setNull(ARTICLE.OMITTED_PARTS)
-                .setNull(ARTICLE.CONTENT_FETCHED_AT)
-                .where(ARTICLE.ID.in(articleIds))
+        database.deleteFrom(ARTICLE_CONTENT)
+                .where(ARTICLE_CONTENT.ARTICLE_ID.in(articleIds))
                 .execute();
     }
 

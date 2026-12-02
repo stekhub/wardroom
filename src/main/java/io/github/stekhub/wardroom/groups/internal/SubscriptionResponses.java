@@ -22,6 +22,7 @@ final class SubscriptionResponses {
                                 @NotNull boolean removed,
                                 @Schema(description = "Articles of the group that are not read yet")
                                 @NotNull int unreadCount,
+                                @NotNull boolean moreUnread,
                                 @NotNull SyncStatus sync) {
 
         /** @param synchronizing whether the group is being synchronized right now */
@@ -30,7 +31,7 @@ final class SubscriptionResponses {
                     subscription.lastSyncError());
             return new SubscriptionResponse(subscription.groupId(), subscription.serverId(), subscription.name(),
                     subscription.description(), subscription.postingStatus(), subscription.removed(),
-                    subscription.unreadCount(), sync);
+                    subscription.unreadCount(), subscription.moreUnread(), sync);
         }
     }
 

@@ -159,13 +159,14 @@ test('the sidebar lists the subscribed groups with icon, unread count and status
   backendWithSubscriptions([
     testSubscription(1, 'comp.lang.java.programmer', {
       description: 'Programming in the Java language.',
-      unreadCount: 1234,
+      unreadCount: 500,
+      moreUnread: true,
     }),
     testSubscription(2, 'example.failed', {
       sync: { running: false, error: 'The server did not answer in time' },
     }),
     testSubscription(3, 'example.gone', { removed: true }),
-    testSubscription(4, 'example.running', { sync: { running: true } }),
+    testSubscription(4, 'example.running', { unreadCount: 12, sync: { running: true } }),
   ])
 
   openAt('/discover')
@@ -188,7 +189,9 @@ test('the sidebar lists the subscribed groups with icon, unread count and status
     'comp.lang.java.programmer',
   )
   expect(javaEntry.querySelector('[data-symbol]')).toHaveAttribute('data-symbol', 'coffee')
-  expect(within(javaEntry).getByLabelText('1,234 unread')).toHaveTextContent('1,234')
+  // The count stops at 500; a group with more says so (ADR 0040).
+  expect(within(javaEntry).getByLabelText('More than 500 unread')).toHaveTextContent('500+')
+  expect(within(runningEntry).getByLabelText('12 unread')).toHaveTextContent(/^12$/)
   expect(within(javaEntry).queryByRole('img')).not.toBeInTheDocument()
   expect(within(failedEntry).queryByLabelText(/unread/)).not.toBeInTheDocument()
   expect(

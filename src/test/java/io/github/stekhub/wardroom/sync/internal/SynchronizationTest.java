@@ -4,7 +4,6 @@ import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE;
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_LOCATION;
 import static io.github.stekhub.wardroom.jooq.Tables.NEWSGROUP;
 import static io.github.stekhub.wardroom.jooq.Tables.NNTP_SERVER;
-import static io.github.stekhub.wardroom.jooq.Tables.READ_STATE;
 import static io.github.stekhub.wardroom.jooq.Tables.SUBSCRIPTION;
 import static io.github.stekhub.wardroom.sync.internal.SynchronizationTestSupport.OVERVIEW_DATE_MILLIS;
 import static io.github.stekhub.wardroom.sync.internal.SynchronizationTestSupport.TIMEOUT;
@@ -13,6 +12,7 @@ import static io.github.stekhub.wardroom.sync.internal.SynchronizationTestSuppor
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.github.stekhub.wardroom.TestReadState;
 import io.github.stekhub.wardroom.IntegrationTest;
 import io.github.stekhub.wardroom.TestBrowser;
 import io.github.stekhub.wardroom.TestInstallation;
@@ -164,7 +164,9 @@ class SynchronizationTest {
         assertThat(group.getHighWatermark()).isEqualTo(200);
         assertThat(group.getLastSyncedAt()).isBetween(before, System.currentTimeMillis());
         assertThat(group.getLastSyncError()).isNull();
-        assertThat(subscription.get("unreadCount").asInt()).isEqualTo(3);
+        // The articles of a first synchronization are not new to the owner: they are read (ADR 0039).
+        assertThat(subscription.get("unreadCount").asInt()).isZero();
+        assertThat(TestReadState.unreadLocations(database)).isZero();
         assertThat(subscription.get("sync").get("lastSyncedAt").asLong()).isEqualTo(group.getLastSyncedAt());
         assertThat(subscription.get("sync").get("error").isNull()).isTrue();
     }
@@ -254,22 +256,83 @@ class SynchronizationTest {
     // Known articles
 
     @Test
-    void aCrosspostedArticleGetsASecondLocation() {
+    void theArticlesOfTheNextSynchronizationAreUnreadAlsoAStubThatIsFilledIn() {
+        int groupId = support.subscribe("example.talk");
+        mockServer.on("GROUP example.talk").once(MockReply.lines("211 100 1 100 example.talk"))
+                .reply("211 200 1 200 example.talk");
+        mockServer.on("OVER 51-100").reply(overviews(overview(60, "<first@example.org>")));
+        mockServer.on("OVER 101-200").reply(overviews(overview(150, "<new@example.org>"),
+                overview(160, "<stub@example.org>")));
+        assertThat(support.synchronize(groupId).get("unreadCount").asInt()).isZero();
+        database.insertInto(ARTICLE).set(ARTICLE.MESSAGE_ID, "<stub@example.org>").set(ARTICLE.IS_STUB, true).execute();
+
+        JsonNode subscription = support.synchronize(groupId);
+
+        assertThat(subscription.get("unreadCount").asInt()).isEqualTo(2);
+        assertThat(subscription.get("moreUnread").asBoolean()).isFalse();
+        assertThat(database.select(ARTICLE.MESSAGE_ID).from(ARTICLE)
+                .where(ARTICLE.ID.in(TestReadState.unreadArticleIds(database)))
+                .orderBy(ARTICLE.MESSAGE_ID).fetch(ARTICLE.MESSAGE_ID))
+                .containsExactly("<new@example.org>", "<stub@example.org>");
+    }
+
+    @Test
+    void aCrosspostedArticleGetsASecondLocationWithTheReadStateOfTheFirst() {
+        int talk = support.subscribe("example.talk");
+        int misc = support.subscribe("example.misc");
+        mockServer.on("GROUP example.talk").once(MockReply.lines("211 5 1 5 example.talk"))
+                .reply("211 10 1 10 example.talk");
+        mockServer.on("OVER 1-5").reply(overviews(overview(3, "First", "<first@example.org>", "")));
+        mockServer.on("OVER 6-10").reply(overviews(overview(7, "Crossposted", "<x@example.org>", ""),
+                overview(8, "Read", "<read@example.org>", "")));
+        mockServer.on("GROUP example.misc").reply("211 30 1 30 example.misc");
+        mockServer.on("OVER 1-30").reply(overviews(overview(22, "Crossposted", "<x@example.org>", ""),
+                overview(23, "Read", "<read@example.org>", ""),
+                overview(24, "Only here", "<only-here@example.org>", "")));
+        support.synchronize(talk);
+        // The second synchronization of the group brings two articles, which are unread. One of them is read then.
+        support.synchronize(talk);
+        TestReadState.markRead(database, database.select(ARTICLE.ID).from(ARTICLE)
+                .where(ARTICLE.MESSAGE_ID.eq("<read@example.org>")).fetchSingle().value1());
+
+        // The first synchronization of the other group finds both again.
+        support.synchronize(misc);
+
+        assertThat(support.messageIds()).containsExactly("<first@example.org>", "<only-here@example.org>",
+                "<read@example.org>", "<x@example.org>");
+        assertThat(support.locationNumbers(talk)).containsExactly(3L, 7L, 8L);
+        assertThat(support.locationNumbers(misc)).containsExactly(22L, 23L, 24L);
+        assertThat(support.subscription(talk).get("unreadCount").asInt()).isEqualTo(1);
+        // A known article keeps its read state in a new group (ADR 0038); what is new there arrives read, because
+        // it is a first synchronization (ADR 0039).
+        assertThat(support.subscription(misc).get("unreadCount").asInt()).isEqualTo(1);
+        assertThat(database.select(ARTICLE.MESSAGE_ID).from(ARTICLE)
+                .where(ARTICLE.ID.in(TestReadState.unreadArticleIds(database))).fetch(ARTICLE.MESSAGE_ID))
+                .containsExactly("<x@example.org>");
+    }
+
+    @Test
+    void readingACrosspostedArticleMarksItInEveryGroupAndSoDoesMarkingItAsUnread() {
         int talk = support.subscribe("example.talk");
         int misc = support.subscribe("example.misc");
         mockServer.on("GROUP example.talk").reply("211 10 1 10 example.talk");
         mockServer.on("GROUP example.misc").reply("211 30 1 30 example.misc");
         mockServer.on("OVER 1-10").reply(overviews(overview(7, "Crossposted", "<x@example.org>", "")));
         mockServer.on("OVER 1-30").reply(overviews(overview(22, "Crossposted", "<x@example.org>", "")));
-
         support.synchronize(talk);
         support.synchronize(misc);
+        int articleId = database.select(ARTICLE.ID).from(ARTICLE).fetchSingle().value1();
+        assertThat(TestReadState.unreadLocations(database)).isZero();
 
-        assertThat(support.messageIds()).containsExactly("<x@example.org>");
-        assertThat(support.locationNumbers(talk)).containsExactly(7L);
-        assertThat(support.locationNumbers(misc)).containsExactly(22L);
+        assertThat(browser.delete("/api/articles/" + articleId + "/read")).hasStatus(HttpStatus.NO_CONTENT);
+
         assertThat(support.subscription(talk).get("unreadCount").asInt()).isEqualTo(1);
         assertThat(support.subscription(misc).get("unreadCount").asInt()).isEqualTo(1);
+
+        assertThat(browser.put("/api/articles/" + articleId + "/read")).hasStatus(HttpStatus.NO_CONTENT);
+
+        assertThat(support.subscription(talk).get("unreadCount").asInt()).isZero();
+        assertThat(support.subscription(misc).get("unreadCount").asInt()).isZero();
     }
 
     @Test
@@ -288,7 +351,8 @@ class SynchronizationTest {
         assertThat(article.getAuthorKey()).isEqualTo("ada@example.org");
         assertThat(article.getDate()).isEqualTo(OVERVIEW_DATE_MILLIS);
         assertThat(support.locationNumbers(groupId)).containsExactly(3L);
-        assertThat(support.subscription(groupId).get("unreadCount").asInt()).isEqualTo(1);
+        // It is a first synchronization, so the article is read (ADR 0039).
+        assertThat(support.subscription(groupId).get("unreadCount").asInt()).isZero();
     }
 
     @Test
@@ -302,7 +366,8 @@ class SynchronizationTest {
         support.synchronize(groupId);
         int articleId = database.select(ARTICLE.ID).from(ARTICLE).where(ARTICLE.MESSAGE_ID.eq("<a@example.org>"))
                 .fetchSingle().value1();
-        database.insertInto(READ_STATE).set(READ_STATE.ARTICLE_ID, articleId).set(READ_STATE.READ_AT, 1L).execute();
+        TestReadState.markAllUnread(database);
+        TestReadState.markRead(database, articleId);
 
         support.synchronize(groupId);
 
@@ -325,6 +390,7 @@ class SynchronizationTest {
         mockServer.on("OVER 51-100").reply(overviews(overview(60, "<a@example.org>"),
                 overview(79, "<b@example.org>"), overview(80, "<c@example.org>")));
         support.synchronize(groupId);
+        TestReadState.markAllUnread(database);
         assertThat(database.fetchCount(ARTICLE_LOCATION, ARTICLE_LOCATION.EXPIRED_AT.isNotNull())).isZero();
         long before = System.currentTimeMillis();
 
@@ -356,8 +422,10 @@ class SynchronizationTest {
                 overview(20, "<c@example.org>")));
         support.synchronize(other);
         support.synchronize(groupId);
+        TestReadState.markAllUnread(database);
         assertThat(browser.post("/api/groups/" + groupId + "/mark-all-read")).hasStatus(HttpStatus.NO_CONTENT);
-        assertThat(database.fetchCount(READ_STATE)).isEqualTo(2);
+        // <a> and <b> are read, <b> in both groups. <kept> of the other group is unread.
+        assertThat(TestReadState.unreadLocations(database)).isEqualTo(1);
 
         JsonNode subscription = support.synchronize(groupId);
 
@@ -367,7 +435,9 @@ class SynchronizationTest {
         // <a> is gone with its read state. <b> also has a location in the other group, so it was kept, and read.
         assertThat(support.messageIds())
                 .containsExactly("<b@example.org>", "<c@example.org>", "<kept@example.org>");
-        assertThat(subscription.get("unreadCount").asInt()).isEqualTo(1);
+        // <c> is new, and read: what follows a renumbering is a first synchronization (ADR 0039).
+        assertThat(subscription.get("unreadCount").asInt()).isZero();
+        assertThat(support.subscription(other).get("unreadCount").asInt()).isEqualTo(1);
         assertThat(database.fetchCount(SUBSCRIPTION)).isEqualTo(2);
         assertThat(support.locationNumbers(other)).containsExactly(4L, 5L);
         assertThat(subscription.get("sync").get("error").isNull()).isTrue();

@@ -218,8 +218,7 @@ class ThreadListService {
         if (subscribedGroups.find(groupId).isEmpty()) {
             throw new GroupNotSubscribedException();
         }
-        threadListRepository.markThreadRead(threadRootInGroup(groupId, articleId), groupId,
-                System.currentTimeMillis());
+        threadListRepository.markThreadRead(threadRootInGroup(groupId, articleId), groupId);
     }
 
     /** @return the root of the thread of the article, when the group shows this thread */

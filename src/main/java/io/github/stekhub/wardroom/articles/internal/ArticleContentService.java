@@ -84,18 +84,17 @@ class ArticleContentService {
      * @throws ArticleNotFoundException when no article has this ID
      */
     void markRead(long articleId) {
-        long now = System.currentTimeMillis();
         transactionOperations.executeWithoutResult(status -> {
             if (articleContentRepository.findState(articleId).isEmpty()) {
                 throw new ArticleNotFoundException();
             }
-            articleContentRepository.markRead(articleId, now);
+            articleContentRepository.markRead(articleId);
         });
     }
 
     /**
-     * Marks the article as unread again (spec 014). The read state belongs to the article, so a crossposted article
-     * is unread in all its groups.
+     * Marks the article as unread again (spec 014). All its locations are marked, so a crossposted article is
+     * unread in all its groups (ADR 0038).
      *
      * @throws ArticleNotFoundException when no article has this ID
      */

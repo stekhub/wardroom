@@ -23,7 +23,7 @@ The layout and interaction rules shared by all feature specifications. Each spec
 
 - Header: the logo, small, next to the application name, and a settings button.
 - A "Discover groups" button at the top.
-- The subscribed groups, alphabetically. Each entry shows the group icon, the group name (shortened with an ellipsis if too long, full name as tooltip) and its unread count.
+- The subscribed groups, alphabetically. Each entry shows the group icon, the group name (shortened with an ellipsis if too long, full name as tooltip) and its unread count, as "500+" above 500.
 - Status icons on an entry: synchronization running, last synchronization failed, removed from the server.
 - With more groups than fit, the list scrolls. A thin scrollbar is shown while the pointer or the keyboard focus is in the sidebar.
 

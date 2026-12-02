@@ -2,15 +2,18 @@ package io.github.stekhub.wardroom.sync.internal;
 
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE;
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_LOCATION;
-import static io.github.stekhub.wardroom.jooq.Tables.READ_STATE;
 import static io.github.stekhub.wardroom.jooq.Tables.SYNCED_RANGE;
 
 import io.github.stekhub.wardroom.articles.AuthorKey;
+import io.github.stekhub.wardroom.articles.Threads;
+import io.github.stekhub.wardroom.groups.UnreadLocations;
 import io.github.stekhub.wardroom.ignoring.SubjectWords;
 import io.github.stekhub.wardroom.nntp.NntpOverview;
 import io.github.stekhub.wardroom.platform.LogSafe;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jooq.DSLContext;
@@ -27,6 +30,7 @@ import org.springframework.stereotype.Repository;
 class SyncedArticleRepository {
 
     private final DSLContext database;
+    private final Threads threads;
 
     /** A range of article numbers whose overviews have been fetched. Both ends belong to it. */
     record SyncedRange(long id, long firstNumber, long lastNumber) {
@@ -160,43 +164,41 @@ class SyncedArticleRepository {
      * Stores the overviews of one chunk. To be called in one transaction, together with the range.
      *
      * <ul>
-     * <li>An article that is not known is stored, and is unread.</li>
+     * <li>An article that is not known is stored.</li>
      * <li>A stub with this Message-ID is filled in.</li>
      * <li>A known article gets a location in this group: it is crossposted. Its stored fields stay.</li>
      * <li>A known article that has a location in this group under another number gets the new number.</li>
      * </ul>
-     */
-    StoredChunk storeOverviews(long groupId, List<NntpOverview> overviews) {
-        return storeOverviews(groupId, overviews, null);
-    }
-
-    /**
-     * Like {@link #storeOverviews(long, List)}, for articles the owner went looking for.
      *
-     * @param readAt when not {@code null}: an article that is newly stored, and a stub that is filled in, is read
-     *               from this time on (ADR 0022). Articles that were stored before keep their read state.
+     * <p>The read state is stored with the new location (ADR 0038). A known article keeps its read state: its new
+     * location is unread when one of its other locations is, and read when it has none, as the owner's own post.
+     *
+     * @param arriveRead whether an article that is newly stored, and a stub that is filled in, is read: the articles
+     *                   the owner went looking for (ADR 0022) and those of a first synchronization (ADR 0039).
+     *                   Otherwise they are unread
      */
-    StoredChunk storeOverviews(long groupId, List<NntpOverview> overviews, Long readAt) {
+    StoredChunk storeOverviews(long groupId, List<NntpOverview> overviews, boolean arriveRead) {
         int newArticles = 0;
         int filledStubs = 0;
         int newLocations = 0;
         int movedLocations = 0;
+        // The articles whose thread in this group is not what it was: the stored threads follow (ADR 0042).
+        Set<Long> changedArticleIds = new HashSet<>();
         for (NntpOverview overview : overviews) {
             Record2<Integer, Boolean> knownArticle = database.select(ARTICLE.ID, ARTICLE.IS_STUB)
                     .from(ARTICLE)
                     .where(ARTICLE.MESSAGE_ID.eq(overview.messageId()))
                     .fetchOne();
             int articleId;
+            boolean newlyStored = knownArticle == null || Boolean.TRUE.equals(knownArticle.value2());
             if (knownArticle == null) {
                 articleId = insertArticle(overview);
                 newArticles++;
-                markRead(articleId, readAt);
             } else {
                 articleId = knownArticle.value1();
-                if (Boolean.TRUE.equals(knownArticle.value2())) {
+                if (newlyStored) {
                     fillStub(articleId, overview);
                     filledStubs++;
-                    markRead(articleId, readAt);
                 }
             }
             Record2<Integer, Long> knownLocation = database
@@ -208,15 +210,22 @@ class SyncedArticleRepository {
             if (knownLocation != null && knownLocation.value2() == overview.number()) {
                 continue;
             }
+            changedArticleIds.add((long) articleId);
             // A number belongs to one article. What another article left under this number is outdated.
+            database.select(ARTICLE_LOCATION.ARTICLE_ID)
+                    .from(ARTICLE_LOCATION)
+                    .where(ARTICLE_LOCATION.NEWSGROUP_ID.eq((int) groupId))
+                    .and(ARTICLE_LOCATION.ARTICLE_NUMBER.eq(overview.number()))
+                    .forEach(row -> changedArticleIds.add(row.value1().longValue()));
             database.deleteFrom(ARTICLE_LOCATION)
                     .where(ARTICLE_LOCATION.NEWSGROUP_ID.eq((int) groupId))
                     .and(ARTICLE_LOCATION.ARTICLE_NUMBER.eq(overview.number()))
                     .execute();
             if (knownLocation == null) {
+                boolean unread = newlyStored ? !arriveRead : isUnread(articleId);
                 database.insertInto(ARTICLE_LOCATION, ARTICLE_LOCATION.NEWSGROUP_ID, ARTICLE_LOCATION.ARTICLE_NUMBER,
-                                ARTICLE_LOCATION.ARTICLE_ID)
-                        .values((int) groupId, overview.number(), articleId)
+                                ARTICLE_LOCATION.ARTICLE_ID, ARTICLE_LOCATION.UNREAD)
+                        .values((int) groupId, overview.number(), articleId, unread)
                         .execute();
                 newLocations++;
             } else {
@@ -230,17 +239,14 @@ class SyncedArticleRepository {
                         groupId, knownLocation.value2(), overview.number());
             }
         }
+        threads.articlesChangedInGroup(groupId, changedArticleIds);
         return new StoredChunk(newArticles, filledStubs, newLocations, movedLocations);
     }
 
-    private void markRead(int articleId, Long readAt) {
-        if (readAt == null) {
-            return;
-        }
-        database.insertInto(READ_STATE, READ_STATE.ARTICLE_ID, READ_STATE.READ_AT)
-                .values(articleId, readAt)
-                .onConflictDoNothing()
-                .execute();
+    /** @return whether the article has an unread location. An article without a location is read */
+    private boolean isUnread(int articleId) {
+        return database.fetchExists(ARTICLE_LOCATION, ARTICLE_LOCATION.ARTICLE_ID.eq(articleId)
+                .and(UnreadLocations.unread(ARTICLE_LOCATION)));
     }
 
     private int insertArticle(NntpOverview overview) {

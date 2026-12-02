@@ -1,6 +1,7 @@
 package io.github.stekhub.wardroom.articles.internal;
 
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE;
+import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_CONTENT;
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_LOCATION;
 
 import io.github.stekhub.wardroom.articles.internal.SubjectFallback.Candidate;
@@ -8,12 +9,15 @@ import io.github.stekhub.wardroom.jooq.tables.Article;
 import io.github.stekhub.wardroom.jooq.tables.ArticleLocation;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jooq.BatchBindStep;
 import org.jooq.CommonTableExpression;
+import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.Name;
@@ -36,13 +40,16 @@ class ThreadRepository {
     private static final String IN_REPLY_TO = "In-Reply-To";
 
     /**
-     * The header block of an article that has no {@code References}, to read its {@code In-Reply-To} from. For
-     * every other article the block is not read from the database.
+     * The header block of an article that has no {@code References}, to read its {@code In-Reply-To} from; empty
+     * without cached content. For every other article the block is not read from the database.
      */
     private static final Field<String> HEADERS_WITHOUT_REFERENCES = DSL.when(
-            ARTICLE.REFERENCES.isNull().or(ARTICLE.REFERENCES.notLike("%<%>%")), ARTICLE.RAW_HEADERS);
+            ARTICLE.REFERENCES.isNull().or(ARTICLE.REFERENCES.notLike("%<%>%")),
+            DSL.field(DSL.select(ARTICLE_CONTENT.RAW_HEADERS).from(ARTICLE_CONTENT)
+                    .where(ARTICLE_CONTENT.ARTICLE_ID.eq(ARTICLE.ID))));
 
     private final DSLContext database;
+    private final ThreadSummaryRepository threadSummaryRepository;
 
     /**
      * An article whose place in its thread has not been computed yet.
@@ -128,11 +135,11 @@ class ThreadRepository {
 
     /** Takes the place away from one article, so that it is threaded again. Its replies keep their parent. */
     void forgetPlace(long articleId) {
-        database.update(ARTICLE)
+        threadSummaryRepository.changing(List.of(articleId), () -> database.update(ARTICLE)
                 .setNull(ARTICLE.PARENT_ID)
                 .setNull(ARTICLE.THREAD_ROOT_ID)
                 .where(ARTICLE.ID.eq((int) articleId))
-                .execute();
+                .execute());
     }
 
     /** @return the groups the article is located in, lowest ID first */
@@ -190,7 +197,7 @@ class ThreadRepository {
         for (Place place : places) {
             updates.bind(toInteger(place.parentId()), (int) place.threadRootId(), (int) place.articleId());
         }
-        updates.execute();
+        threadSummaryRepository.changing(places.stream().map(Place::articleId).toList(), updates::execute);
     }
 
     /** @param threadRootByArticleId the new thread root of each article */
@@ -203,14 +210,14 @@ class ThreadRepository {
                 .where(ARTICLE.ID.eq((Integer) null)));
         threadRootByArticleId.forEach((articleId, threadRootId) ->
                 updates.bind(threadRootId.intValue(), articleId.intValue()));
-        updates.execute();
+        threadSummaryRepository.changing(threadRootByArticleId.keySet(), updates::execute);
     }
 
     void updateThreadRoot(long articleId, long threadRootId) {
-        database.update(ARTICLE)
+        threadSummaryRepository.changing(List.of(articleId), () -> database.update(ARTICLE)
                 .set(ARTICLE.THREAD_ROOT_ID, (int) threadRootId)
                 .where(ARTICLE.ID.eq((int) articleId))
-                .execute();
+                .execute());
     }
 
     /** @return the articles and stubs that have one of these parents and a place of their own already */
@@ -298,14 +305,108 @@ class ThreadRepository {
                 .forEach(row -> (Boolean.TRUE.equals(row.value2()) ? stubIds : remainingArticleIds)
                         .add(row.value1()));
         for (List<Integer> part : parts(remainingArticleIds)) {
-            database.update(ARTICLE)
+            // In their other groups, these articles are threads of their own until they are threaded again.
+            threadSummaryRepository.changing(part, () -> database.update(ARTICLE)
                     .setNull(ARTICLE.PARENT_ID)
                     .setNull(ARTICLE.THREAD_ROOT_ID)
                     .where(ARTICLE.ID.in(part))
-                    .execute();
+                    .execute());
+        }
+        for (List<Integer> part : parts(stubIds)) {
+            // The stored thread of a stub that was a thread root goes with it (ADR 0042).
+            database.deleteFrom(ARTICLE).where(ARTICLE.ID.in(part)).execute();
+        }
+        // The articles of the group are about to be removed: the group has no threads then.
+        threadSummaryRepository.deleteGroup(groupId);
+    }
+
+    /**
+     * @return the articles of the threads that the given articles are in, the given ones among them, without
+     *         stubs. An article without a place yet is a thread of its own
+     */
+    List<Long> findThreadMembers(Collection<Long> articleIds) {
+        Set<Long> memberIds = new LinkedHashSet<>();
+        Set<Long> threadRootIds = new LinkedHashSet<>();
+        for (List<Long> part : parts(articleIds)) {
+            database.select(ARTICLE.ID, ARTICLE.THREAD_ROOT_ID, ARTICLE.IS_STUB)
+                    .from(ARTICLE)
+                    .where(ARTICLE.ID.in(part.stream().map(Long::intValue).toList()))
+                    .forEach(row -> {
+                        if (!Boolean.TRUE.equals(row.value3())) {
+                            memberIds.add(row.value1().longValue());
+                        }
+                        threadRootIds.add((row.value2() != null ? row.value2() : row.value1()).longValue());
+                    });
+        }
+        for (List<Long> part : parts(threadRootIds)) {
+            database.select(ARTICLE.ID)
+                    .from(ARTICLE)
+                    .where(ARTICLE.THREAD_ROOT_ID.in(part.stream().map(Long::intValue).toList()))
+                    .and(ARTICLE.IS_STUB.isFalse())
+                    .forEach(row -> memberIds.add(row.value1().longValue()));
+        }
+        return List.copyOf(memberIds);
+    }
+
+    /**
+     * Takes apart the threads of the given articles, whose locations in the group were just removed (ADR 0043):
+     * the stubs of the threads are deleted, the articles that stay lose their place, and the stored threads of
+     * the group lose these threads. An article stays when it has a location left, or when the owner posted it
+     * from another group and it waits for its location there (spec 009). The caller removes the others.
+     *
+     * @param groupId   the group the articles are removed from, or {@code null} when they are removed because they
+     *                  have no location at all
+     * @param memberIds all articles of the threads, without stubs
+     */
+    void forgetThreads(Long groupId, Collection<Long> memberIds) {
+        ArticleLocation anyLocation = ARTICLE_LOCATION.as("any_location");
+        Condition postedElsewhere = groupId == null
+                ? ARTICLE.POSTED_FROM_NEWSGROUP_ID.isNotNull()
+                : ARTICLE.POSTED_FROM_NEWSGROUP_ID.isNotNull()
+                        .and(ARTICLE.POSTED_FROM_NEWSGROUP_ID.ne(groupId.intValue()));
+        Field<Boolean> stays = DSL.field(DSL.exists(DSL.selectOne().from(anyLocation)
+                .where(anyLocation.ARTICLE_ID.eq(ARTICLE.ID))).or(postedElsewhere));
+        Set<Integer> threadRootIds = new LinkedHashSet<>();
+        List<Integer> remainingArticleIds = new ArrayList<>();
+        List<Integer> stubIds = new ArrayList<>();
+        // Read first, change afterwards: deleting a stub empties the thread root of the rows that pointed to it.
+        for (List<Long> part : parts(memberIds)) {
+            database.select(ARTICLE.ID, ARTICLE.THREAD_ROOT_ID, stays)
+                    .from(ARTICLE)
+                    .where(ARTICLE.ID.in(part.stream().map(Long::intValue).toList()))
+                    .forEach(row -> {
+                        threadRootIds.add(row.value2() != null ? row.value2() : row.value1());
+                        if (Boolean.TRUE.equals(row.value3())) {
+                            remainingArticleIds.add(row.value1());
+                        }
+                    });
+        }
+        for (List<Integer> part : parts(threadRootIds)) {
+            stubIds.addAll(database.select(ARTICLE.ID)
+                    .from(ARTICLE)
+                    .where(ARTICLE.THREAD_ROOT_ID.in(part))
+                    .and(ARTICLE.IS_STUB.isTrue())
+                    .fetch(ARTICLE.ID));
+        }
+        for (List<Integer> part : parts(remainingArticleIds)) {
+            // Where they still are, these articles are threads of their own until they are threaded again.
+            threadSummaryRepository.changing(part, () -> database.update(ARTICLE)
+                    .setNull(ARTICLE.PARENT_ID)
+                    .setNull(ARTICLE.THREAD_ROOT_ID)
+                    .where(ARTICLE.ID.in(part))
+                    .execute());
         }
         for (List<Integer> part : parts(stubIds)) {
             database.deleteFrom(ARTICLE).where(ARTICLE.ID.in(part)).execute();
+        }
+        if (groupId != null) {
+            // None of these articles is located in the group any more, so their threads have no row there.
+            Set<ThreadSummaryRepository.ThreadKey> threadKeys = new LinkedHashSet<>();
+            threadRootIds.forEach(threadRootId -> threadKeys.add(
+                    new ThreadSummaryRepository.ThreadKey(groupId.intValue(), threadRootId)));
+            memberIds.forEach(memberId -> threadKeys.add(
+                    new ThreadSummaryRepository.ThreadKey(groupId.intValue(), memberId.intValue())));
+            threadSummaryRepository.recompute(threadKeys);
         }
     }
 

@@ -1,11 +1,12 @@
 package io.github.stekhub.wardroom.articles.internal;
 
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE;
+import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_CONTENT;
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_LOCATION;
 import static io.github.stekhub.wardroom.jooq.Tables.NEWSGROUP;
-import static io.github.stekhub.wardroom.jooq.Tables.READ_STATE;
 import static io.github.stekhub.wardroom.jooq.Tables.SUBSCRIPTION;
 
+import io.github.stekhub.wardroom.groups.UnreadLocations;
 import io.github.stekhub.wardroom.ignoring.IgnoreFilters;
 import io.github.stekhub.wardroom.jooq.tables.Article;
 import io.github.stekhub.wardroom.jooq.tables.ArticleLocation;
@@ -90,8 +91,7 @@ class SearchRepository {
         // An article without a place yet is a thread of its own until it is threaded.
         Field<Integer> threadRoot = DSL.coalesce(ARTICLE.THREAD_ROOT_ID, ARTICLE.ID);
         Field<Integer> groupId = firstSubscribedGroup(searchedGroupId);
-        Field<Boolean> unread = DSL.field(DSL.notExists(DSL.selectOne().from(READ_STATE)
-                .where(READ_STATE.ARTICLE_ID.eq(ARTICLE.ID))));
+        Field<Boolean> unread = DSL.field(UnreadLocations.unreadArticle(ARTICLE.ID));
 
         Table<?> matches = database.select(
                         ARTICLE.ID.as("article_id"),
@@ -103,10 +103,11 @@ class SearchRepository {
                         ARTICLE.DATE.as("date"),
                         unread.as("unread"),
                         SNIPPET.as("snippet"),
-                        DSL.substring(ARTICLE.BODY_TEXT, 1, EXCERPT_SOURCE_LENGTH).as("text_start"),
+                        DSL.substring(ARTICLE_CONTENT.BODY_TEXT, 1, EXCERPT_SOURCE_LENGTH).as("text_start"),
                         RANK.as("rank"))
                 .from(ARTICLE_SEARCH)
                 .join(ARTICLE).on(ARTICLE.ID.eq(SEARCH_ROW))
+                .leftJoin(ARTICLE_CONTENT).on(ARTICLE_CONTENT.ARTICLE_ID.eq(ARTICLE.ID))
                 .where(DSL.condition("article_search MATCH {0}", DSL.val(matchExpression)))
                 .and(ARTICLE.IS_STUB.isFalse())
                 .andNot(IgnoreFilters.authorIgnored(ARTICLE.AUTHOR_KEY))
