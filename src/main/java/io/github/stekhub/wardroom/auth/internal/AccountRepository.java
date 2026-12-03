@@ -51,6 +51,11 @@ class AccountRepository implements LoginThrottleStore {
                 .execute();
     }
 
+    /** Deletes the account (ADR 0017). Its login throttling and second factor are stored with it and go with it. */
+    void deleteAccount() {
+        database.deleteFrom(WARDROOM_USER).execute();
+    }
+
     void updatePasswordHash(String username, String passwordHash) {
         database.update(WARDROOM_USER)
                 .set(WARDROOM_USER.PASSWORD_HASH, passwordHash)

@@ -172,7 +172,7 @@ export function backendLoggedIn(username = 'owner', servers: Server[] = [TEST_SE
     http.get('/api/subscriptions', () => HttpResponse.json([])),
     http.get('/api/ignore-rules', () => HttpResponse.json([])),
     http.get('/api/settings', () => HttpResponse.json(TEST_SETTINGS)),
-    http.get('/api/about', () => HttpResponse.json({ version: '0.9.0' })),
+    http.get('/api/about', () => HttpResponse.json({ version: '0.9.0', windowsApp: false })),
     http.get('/api/update', () =>
       HttpResponse.json({ availableVersion: null, releaseNotesUrl: null }),
     ),

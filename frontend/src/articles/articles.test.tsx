@@ -30,7 +30,9 @@ function content(overrides: Partial<Content> = {}): Content {
 
 function renderText(body: string, options: { flowed?: boolean; delSp?: boolean } = {}) {
   return render(
-    <ArticleText body={body} flowed={options.flowed ?? false} delSp={options.delSp ?? false} />,
+    <QueryClientProvider client={new QueryClient()}>
+      <ArticleText body={body} flowed={options.flowed ?? false} delSp={options.delSp ?? false} />
+    </QueryClientProvider>,
   )
 }
 
@@ -136,6 +138,81 @@ test('a link in an article leads to the leaving page and not to the target', () 
   )
   expect(links[0]).toHaveAttribute('target', '_blank')
   expect(links[0]).toHaveAttribute('rel', 'noopener noreferrer')
+})
+
+test('a click on a link asks in a dialog, and "Continue" opens the target in a new tab', async () => {
+  backendLoggedIn()
+  renderText('See https://login.example.org.evil.example/a?b=c#d for more')
+
+  await userEvent.click(screen.getByRole('link'))
+
+  const dialog = await screen.findByRole('dialog', { name: 'You are leaving Wardroom' })
+  expect(within(dialog).getByTestId('target-domain')).toHaveTextContent(
+    'login.example.org.evil.example',
+  )
+  expect(within(dialog).getByTestId('target-address')).toHaveTextContent(
+    'https://login.example.org.evil.example/a?b=c#d',
+  )
+  const proceed = within(dialog).getByRole('link', { name: 'Continue' })
+  expect(proceed).toHaveAttribute('href', 'https://login.example.org.evil.example/a?b=c#d')
+  expect(proceed).toHaveAttribute('target', '_blank')
+  expect(proceed).toHaveAttribute('rel', 'noopener noreferrer')
+
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Stay' }))
+
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
+test('in the Windows app, "Continue" asks Wardroom to open the target in the default browser', async () => {
+  backendLoggedIn()
+  const opened: unknown[] = []
+  let refuse = true
+  server.use(
+    http.get('/api/about', () => HttpResponse.json({ version: '1.1.0', windowsApp: true })),
+    http.post('/api/windows-app/open-link', async ({ request }) => {
+      if (refuse) {
+        return problem(500, 'The browser could not be opened.')
+      }
+      opened.push(await request.json())
+      return new HttpResponse(null, { status: 204 })
+    }),
+  )
+  renderText('See https://example.org/a?b=c for more')
+  await userEvent.click(screen.getByRole('link'))
+  const dialog = await screen.findByRole('dialog', { name: 'You are leaving Wardroom' })
+
+  // No link to the target: it would open in the window's own browser.
+  const proceed = await within(dialog).findByRole('button', { name: 'Continue' })
+  expect(within(dialog).queryByRole('link')).not.toBeInTheDocument()
+
+  // A failure keeps the dialog open.
+  await userEvent.click(proceed)
+  await waitFor(() => {
+    expect(proceed).toBeEnabled()
+  })
+  expect(dialog).toBeInTheDocument()
+  expect(opened).toEqual([])
+
+  refuse = false
+  await userEvent.click(proceed)
+
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+  expect(opened).toEqual([{ url: 'https://example.org/a?b=c' }])
+})
+
+test('a link opened with the Ctrl key is left to the browser, which opens the leaving page', async () => {
+  renderText('See https://example.org/ for more')
+  const user = userEvent.setup()
+
+  await user.keyboard('{Control>}')
+  await user.click(screen.getByRole('link'))
+  await user.keyboard('{/Control}')
+
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
 test('article text with HTML and script tags is shown literally', () => {

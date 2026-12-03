@@ -12,7 +12,7 @@
 
     <groupId>io.github.stekhub</groupId>
     <artifactId>wardroom</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0-SNAPSHOT</version>
     <name>Wardroom</name>
     <description>Self-hosted NNTP client for reading and participating in newsgroups</description>
     <url>https://github.com/stekhub/wardroom</url>
@@ -33,6 +33,7 @@
         <commons-net.version>3.13.0</commons-net.version>
         <mime4j.version>0.8.15</mime4j.version>
         <resilience4j.version>2.4.0</resilience4j.version>
+        <jna.version>5.19.1</jna.version>
         <bouncycastle.version>1.87</bouncycastle.version>
 
         <frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
@@ -124,6 +125,12 @@
             <groupId>io.github.resilience4j</groupId>
             <artifactId>resilience4j-circuitbreaker</artifactId>
             <version>${resilience4j.version}</version>
+        </dependency>
+        <!-- The Windows app reaches DPAPI and the registry through JNA (ADR 0037, spec 026). -->
+        <dependency>
+            <groupId>net.java.dev.jna</groupId>
+            <artifactId>jna-platform</artifactId>
+            <version>${jna.version}</version>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>

@@ -537,17 +537,25 @@ export function ClassicThreads({
     event.preventDefault()
   }
 
-  // The active row is scrolled into view and, after a key, gets the focus.
+  // The row that becomes active is scrolled into view and, after a key, gets the focus. A row of
+  // a thread that is still loading is drawn later, so the rows are looked at again when their
+  // number changes. A row that was scrolled to is left alone after that: opening another thread
+  // must not move the list back to it.
   const rowCount = rows.length
+  const scrolledToKey = useRef<string | null>(null)
   useEffect(() => {
     if (activeKey === null) {
+      scrolledToKey.current = null
       return
     }
     const rowElement = tree.current?.querySelector<HTMLElement>(`[data-row-key="${activeKey}"]`)
     if (rowElement == null) {
       return
     }
-    rowElement.scrollIntoView({ block: 'nearest' })
+    if (scrolledToKey.current !== activeKey) {
+      scrolledToKey.current = activeKey
+      rowElement.scrollIntoView({ block: 'nearest' })
+    }
     if (focusActiveRow.current) {
       focusActiveRow.current = false
       rowElement.focus({ preventScroll: true })

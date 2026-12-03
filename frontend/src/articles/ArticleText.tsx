@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react'
+import { createContext, type MouseEvent, useContext, useMemo, useState } from 'react'
+import { LeavingDialog } from '@/articles/LeavingDialog'
 import {
   findLinks,
   leavingPath,
+  openableUrl,
   parseArticleText,
   unwrapFlowed,
   type QuoteBlock,
@@ -29,7 +31,7 @@ interface ArticleTextProps {
 
 /**
  * The text of an article (spec 007, "Display"): line breaks kept, quotes with a bar per level,
- * the signature dimmed, `http` and `https` addresses as links to the leaving page.
+ * the signature dimmed, `http` and `https` addresses as links that ask before they open.
  *
  * The text is untrusted. It is only ever put into the page as text nodes.
  */
@@ -38,6 +40,7 @@ export function ArticleText({ body, flowed, delSp, fixedWidth = false }: Article
     () => parseArticleText(flowed ? unwrapFlowed(body, delSp) : body),
     [body, flowed, delSp],
   )
+  const [leavingTarget, setLeavingTarget] = useState<URL | null>(null)
   return (
     <div
       className={cn(
@@ -46,20 +49,28 @@ export function ArticleText({ body, flowed, delSp, fixedWidth = false }: Article
       )}
       data-fixed-width={fixedWidth}
     >
-      {parsed.blocks.map((block, index) =>
-        block.kind === 'text' ? (
-          <div key={index}>
-            <LinkedText text={block.text} />
+      <AskBeforeLeaving value={setLeavingTarget}>
+        {parsed.blocks.map((block, index) =>
+          block.kind === 'text' ? (
+            <div key={index}>
+              <LinkedText text={block.text} />
+            </div>
+          ) : (
+            <Quote key={index} block={block} />
+          ),
+        )}
+        {parsed.signature !== null && (
+          <div className="text-muted-foreground" data-signature>
+            <LinkedText text={parsed.signature} />
           </div>
-        ) : (
-          <Quote key={index} block={block} />
-        ),
-      )}
-      {parsed.signature !== null && (
-        <div className="text-muted-foreground" data-signature>
-          <LinkedText text={parsed.signature} />
-        </div>
-      )}
+        )}
+      </AskBeforeLeaving>
+      <LeavingDialog
+        target={leavingTarget}
+        onClose={() => {
+          setLeavingTarget(null)
+        }}
+      />
     </div>
   )
 }
@@ -130,11 +141,26 @@ function QuoteRun({ level, text }: { level: number; text: string }) {
   return content
 }
 
+/** How a link of this text asks before its target is opened. */
+const AskBeforeLeaving = createContext<(target: URL) => void>(() => undefined)
+
 /**
- * A link does not open its target but the leaving page, in a new tab, so the article keeps its
- * reading position. The target gets no handle on this tab and no referrer.
+ * A link does not open its target. A click asks first, in a dialog over the article. Opened in
+ * another way, such as with the middle button or from the menu of the browser, the link leads to
+ * the leaving page in a new tab, which asks the same. The target gets no handle on this tab and
+ * no referrer.
  */
 function LinkedText({ text }: { text: string }) {
+  const ask = useContext(AskBeforeLeaving)
+  const askInPlace = (event: MouseEvent, url: string) => {
+    const target = openableUrl(url)
+    const plainClick =
+      event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
+    if (target !== null && plainClick) {
+      event.preventDefault()
+      ask(target)
+    }
+  }
   return (
     <>
       {findLinks(text).map((segment, index) =>
@@ -146,6 +172,9 @@ function LinkedText({ text }: { text: string }) {
             href={leavingPath(segment.url)}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={(event) => {
+              askInPlace(event, segment.url)
+            }}
             className="text-primary underline underline-offset-2 hover:no-underline"
           >
             {segment.text}

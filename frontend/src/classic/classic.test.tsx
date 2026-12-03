@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '@/App'
 import type { components } from '@/api/schema'
 import {
@@ -439,6 +439,30 @@ test('a thread is closed at first and shows its replies nested when it is opened
   )
 
   expect(subjects(treeGrid)).toEqual(['Lighthouse', 'Harbour'])
+})
+
+test('opening a thread does not scroll the list back to the selected row', async () => {
+  backendForReading({ threads: { 1201: FOUR_ARTICLES } })
+  const scrolledIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+  openAt('/groups/5')
+  const treeGrid = await tree()
+
+  await userEvent.click(row(treeGrid, 'Harbour'))
+  // The row that was selected is brought into view, once.
+  await waitFor(() => {
+    expect(scrolledIntoView).toHaveBeenCalledTimes(1)
+  })
+  expect(scrolledIntoView.mock.contexts[0]).toBe(row(treeGrid, 'Harbour'))
+
+  await userEvent.click(
+    within(row(treeGrid, 'Lighthouse')).getByRole('button', { name: 'Open the thread' }),
+  )
+  await waitFor(() => {
+    expect(subjects(treeGrid)).toContain('Re: Lighthouse (fog)')
+  })
+
+  expect(scrolledIntoView).toHaveBeenCalledTimes(1)
+  scrolledIntoView.mockRestore()
 })
 
 test('unread rows are bold and have a dot with a text; a click shows the article and marks it read', async () => {

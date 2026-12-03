@@ -30,7 +30,8 @@ class AboutTest {
         TestBrowser browser = TestInstallation.loggedInOwner(mvc, database);
 
         assertThat(browser.get("/api/about")).hasStatusOk().bodyJson()
-                .isStrictlyEqualTo("{\"version\": \"" + buildProperties.getVersion() + "\"}");
+                .isStrictlyEqualTo("{\"version\": \"" + buildProperties.getVersion()
+                        + "\", \"windowsApp\": false}");
         assertThat(buildProperties.getVersion()).as("the version of the Maven build").matches("\\d+\\.\\d+\\.\\d+.*");
     }
 

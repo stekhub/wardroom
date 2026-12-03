@@ -1,6 +1,7 @@
 package io.github.stekhub.wardroom;
 
 import io.github.stekhub.wardroom.platform.LogLevels;
+import io.github.stekhub.wardroom.windows.WindowsApp;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
@@ -18,6 +19,10 @@ public class WardroomApplication {
         System.setProperty("org.jooq.no-tips", "true");
         SpringApplication application = new SpringApplication(WardroomApplication.class);
         application.setDefaultProperties(LogLevels.fromEnvironmentValue(System.getenv(LogLevels.ENVIRONMENT_VARIABLE)));
-        application.run(args);
+        if (WindowsApp.isRequested(args)) {
+            WindowsApp.launch(application, args);
+        } else {
+            application.run(args);
+        }
     }
 }
