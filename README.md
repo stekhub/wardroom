@@ -87,10 +87,23 @@ On the first start, a wizard asks for two things: a username and password for yo
 | `ports` | Wardroom listens on port 8119. To use another port on the host, change the left number, for example `"9000:8119"`. |
 | `./config:/config` | The data directory. It holds the database, the encryption key and automatic backups. |
 
+## Install on Windows
+
+On Windows 11, Wardroom also runs as an app, without Docker. It opens in a window of its own and keeps your groups up to date from the notification area.
+
+```
+winget install stekhub.Wardroom
+```
+
+Or download `Wardroom-….msi` from the [latest release](https://github.com/stekhub/wardroom/releases/latest) and open it. The installer needs no administrator rights. Then open Wardroom from the Start menu; the same wizard asks for your account and your NNTP server.
+
+The user guide has more: [Wardroom on Windows](docs/user-guide.md#wardroom-on-windows).
+
 ## Documentation
 
 The [user guide](docs/user-guide.md) covers everything beyond the quick install:
 
+- [Wardroom on Windows](docs/user-guide.md#wardroom-on-windows): installing, updating, where the data is
 - [Backups and updates](docs/user-guide.md#backups-and-updates)
 - [Troubleshooting](docs/user-guide.md#troubleshooting): forgotten password, lost key file, more detail in the log
 - [Advanced: keeping the encryption key outside the data directory](docs/user-guide.md#advanced-keeping-the-encryption-key-outside-the-data-directory)

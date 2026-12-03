@@ -1,10 +1,11 @@
 # Wardroom user guide
 
-This guide covers running Wardroom after the installation. For the installation itself, see the [quick install](../README.md#quick-install) in the README.
+This guide covers running Wardroom after the installation. For the installation itself, see the [quick install](../README.md#quick-install) in the README. Most sections describe Wardroom in a container; what is different in the Windows app is in [Wardroom on Windows](#wardroom-on-windows).
 
 - [Light and dark theme](#light-and-dark-theme)
 - [Reading with the keyboard](#reading-with-the-keyboard)
 - [Login and security](#login-and-security)
+- [Wardroom on Windows](#wardroom-on-windows)
 - [Backups and updates](#backups-and-updates)
 - [Troubleshooting](#troubleshooting)
 - [Classic view](#classic-view), [Finding groups](#finding-groups), [Searching](#searching), [Posting to several groups](#posting-to-several-groups), [Ignoring](#ignoring), [On a phone and with a screen reader](#on-a-phone-and-with-a-screen-reader)
@@ -171,6 +172,71 @@ INFO  ... Login from 192.168.1.20
 - A wrong code of two-factor authentication in the settings counts like a failed login. The log then says `Wrong code for two-factor authentication in the settings`.
 - The entered username and password are never logged.
 - With these lines, a tool of your choice can block addresses that keep failing.
+
+## Wardroom on Windows
+
+Wardroom runs on Windows 11 as an app, without Docker. It is the same Wardroom as in the container, in a window of its own. Other versions of Windows are not tested.
+
+### Installing
+
+With winget, in a terminal:
+
+```
+winget install stekhub.Wardroom
+```
+
+Or download `Wardroom-….msi` from the [releases](https://github.com/stekhub/wardroom/releases) and open it. The installer asks for the folder and for the shortcuts.
+
+- Wardroom is installed for your Windows user only, to `%LOCALAPPDATA%\Programs\Wardroom`. It needs no administrator rights.
+- It brings its own Java. Nothing else has to be installed.
+- The installer is not signed. When you open the downloaded file, Windows may say "Windows protected your PC". Choose "More info" and then "Run anyway". winget checks the file itself and does not show this.
+
+### The window and the notification area
+
+- Open Wardroom from the Start menu. A short start page is shown until Wardroom is ready.
+- The window is a window of Microsoft Edge without an address bar. It has its own profile, apart from your Edge, and it does not offer to translate pages. Without Edge, Wardroom opens in your default browser.
+- A link in an article opens in your default browser, after the usual question.
+- Closing the window does not quit Wardroom. It keeps your groups up to date, and its icon stays in the notification area. A double-click on the icon opens the window again.
+- A right-click on the icon shows the menu: "Open", "Start with Windows", "Reset account…" and "Quit".
+- "Start with Windows" starts Wardroom without a window when you log in to Windows. It is off unless you turn it on.
+- "Quit" ends Wardroom. It also ends when you log off or shut down Windows.
+- Wardroom can only be reached from your own computer, not from other devices in your network.
+
+### Updating
+
+```
+winget upgrade stekhub.Wardroom
+```
+
+Or install the MSI of the new version over the old one. A running Wardroom is closed by the installer; open it again from the Start menu. Your data is kept. The hint about a new version works as described under [Backups and updates](#backups-and-updates) and names the winget command.
+
+### Where the data is
+
+Everything Wardroom stores is in `%LOCALAPPDATA%\Wardroom`. Paste this into the address bar of the File Explorer to open it.
+
+| In the folder | Content |
+|---|---|
+| `wardroom.db` | The database |
+| `credentials.dpapi` | The encryption key, protected by Windows for your Windows user |
+| `backups` | Copies of the database from before updates |
+| `logs` | The log, one file per day, kept for 7 days |
+| `window` | What the window stores, for example the theme and "Remember me" |
+
+- **Backup:** choose "Quit" in the menu of the icon, copy the folder, and start Wardroom again.
+- **Going back to an earlier version** works as described under [Backups and updates](#backups-and-updates): quit Wardroom, install the MSI of the earlier version, and copy the backup over `wardroom.db`.
+- **More detail in the log:** the log is in `logs\wardroom.log`.
+
+### Forgotten password
+
+Choose "Reset account…" in the menu of the icon. Wardroom deletes the account and opens the window, where you create a new one. As with the reset in a container, your groups, articles and read state are kept; the NNTP login and two-factor authentication are removed.
+
+### After moving the data to another computer or Windows user
+
+The key in `credentials.dpapi` can only be read by the Windows user that created it, on the same computer. A copy of the folder alone does not give away your NNTP password. It also means that after moving the folder, Wardroom cannot read the key and creates a new one, as described under [Lost key file](#lost-key-file): enter the NNTP password again, and set up two-factor authentication again. Wardroom keeps the old file as `credentials.dpapi.unreadable`.
+
+### Uninstalling
+
+Uninstall Wardroom in the Windows settings under "Apps", or with `winget uninstall stekhub.Wardroom`. This also removes "Start with Windows". The data folder `%LOCALAPPDATA%\Wardroom` is kept, so a new installation finds your data again. Delete the folder yourself if you no longer need it.
 
 ## Backups and updates
 
@@ -375,5 +441,13 @@ docker build -t ghcr.io/stekhub/wardroom:latest .
 ```
 
 Then start it with the Compose file from the [quick install](../README.md#quick-install).
+
+Build the installer of the Windows app, on Windows, after `mvnw.cmd verify`. It needs the WiX Toolset on the `PATH`:
+
+```
+.\windows\build-installer.ps1
+```
+
+The MSI is then in `target\windows-installer`.
 
 If you want to change Wardroom, read the [contribution guidelines](../CONTRIBUTING.md).

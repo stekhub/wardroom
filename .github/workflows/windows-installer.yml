@@ -1,0 +1,51 @@
+name: Windows installer
+
+# Builds the MSI of the Windows app (spec 026) on a Windows machine: all tests, the installer with
+# its own Java runtime, and a check that the installed program starts and can be removed. CI calls
+# it for every push, and the MSI can be downloaded from the run. The release calls it with the tag
+# and gets the MSI attached. It can also be started by hand for any branch.
+on:
+  workflow_call:
+    inputs:
+      release-tag:
+        description: The tag of the release that gets the MSI. Empty for a build without a release.
+        type: string
+        required: false
+        default: ''
+  workflow_dispatch:
+
+jobs:
+  installer:
+    name: Build and check the Windows installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+
+      # The tests run here too: the ones of the key protection of Windows run nowhere else.
+      - name: Build and test
+        run: .\mvnw.cmd --batch-mode verify
+
+      - name: Build the installer
+        run: .\windows\build-installer.ps1
+
+      - name: Check the installer
+        run: .\windows\check-installer.ps1 -Msi (Get-Item target\windows-installer\*.msi).FullName
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wardroom-windows-installer
+          path: target/windows-installer/*.msi
+          if-no-files-found: error
+
+      - name: Attach the installer to the release
+        if: inputs.release-tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release-tag }}
+        run: gh release upload $env:RELEASE_TAG (Get-Item target\windows-installer\*.msi).FullName

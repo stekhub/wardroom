@@ -2,7 +2,9 @@ name: Release
 
 # A release starts when a version tag such as v0.9.0 is pushed. The workflow tests the tagged
 # commit, builds the image for amd64 and arm64 (ADR 0024), checks that it starts and becomes
-# healthy on both, publishes it to ghcr.io/stekhub/wardroom and creates the GitHub release.
+# healthy on both, publishes it to ghcr.io/stekhub/wardroom and creates the GitHub release. Then it
+# builds the MSI of the Windows app, attaches it to the release and offers the version to winget
+# (spec 026).
 on:
   push:
     tags:
@@ -141,4 +143,39 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
             --title "Wardroom $version" \
-            --notes "The image is \`$IMAGE:$version\` for amd64 and arm64. See the [user guide](https://github.com/${{ github.repository }}/blob/$GITHUB_REF_NAME/docs/user-guide.md#backups-and-updates) for how to update."
+            --notes "The image is \`$IMAGE:$version\` for amd64 and arm64. The Windows app is \`Wardroom-$version.msi\` below, or \`winget install stekhub.Wardroom\`. See the [user guide](https://github.com/${{ github.repository }}/blob/$GITHUB_REF_NAME/docs/user-guide.md#backups-and-updates) for how to update."
+
+  windows:
+    name: Windows installer
+    needs: image
+    permissions:
+      contents: write
+    uses: ./.github/workflows/windows-installer.yml
+    with:
+      release-tag: ${{ github.ref_name }}
+
+  # Opens a pull request for the new version in the package repository of winget. A failure here
+  # does not touch the release; CONTRIBUTING.md says what to do then.
+  winget:
+    name: Offer the version to winget
+    needs: windows
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - name: Update the package stekhub.Wardroom
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if (-not $env:WINGET_TOKEN) {
+            Write-Host "::warning::The secret WINGET_TOKEN is not set, so the version was not offered to winget."
+            exit 0
+          }
+          $version = $env:RELEASE_TAG.TrimStart('v')
+          $installer = "https://github.com/${{ github.repository }}/releases/download/$env:RELEASE_TAG/Wardroom-$version.msi"
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          .\wingetcreate.exe update stekhub.Wardroom --version $version --urls $installer --submit --token $env:WINGET_TOKEN
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::wingetcreate ended with code $LASTEXITCODE."
+            exit 1
+          }

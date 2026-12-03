@@ -23,3 +23,9 @@ jobs:
       # Builds the backend and the frontend and runs all tests (ADR 0030).
       - name: Build and test
         run: ./mvnw --batch-mode verify
+
+  # The Windows app (spec 026): the tests on Windows, the MSI and a check of it. The MSI of the
+  # run can be downloaded from its page, to try a branch before it is released.
+  windows:
+    name: Windows
+    uses: ./.github/workflows/windows-installer.yml

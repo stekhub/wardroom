@@ -60,6 +60,23 @@ Decided by the owner on 2026-12-03, after the test of the application:
 19. A link of an article opens in the default browser of the owner. The window is a browser with a profile of its own, without the owner's logins, bookmarks and extensions, so the target is not opened there. "Continue" in the question of spec 007 asks the backend, which asks Windows to open the address. The backend checks the address again: only a valid `http` or `https` address with a host is opened, never a file, a program or another scheme. The address is not logged.
 20. The window gets its icon from Wardroom, in the sizes Windows asks for.
 
+Added by the AI assistant while building the installer on 2026-12-03, open to a veto:
+
+21. CI builds and checks the MSI at every push, and the release workflow uses the same job. The MSI of a run can be downloaded and tried before a release.
+22. The launcher also gets `-Xms32m`, so Java does not take its whole heap at the start on a computer with much memory.
+23. The Start menu entry is in a group "Wardroom".
+24. The icon of the program is the logo on a white tile with rounded corners.
+
+Added by the AI assistant after the owner's test of the installer on 2026-12-03, open to a veto:
+
+25. Wardroom finds its window by the profile of the window, not by the process it started. So a window that a second start opened also gets the Wardroom icon, and closing it is noticed.
+26. A second start brings the open window to the front. It opens a new window only when none is open.
+27. The pages of the installer show the Wardroom logo in place of the pictures of the installer toolset.
+
+Decided by the owner on 2026-12-03, after the test of the installer:
+
+28. The window does not offer to translate the page. On a Windows that is not in English, Edge would offer to translate Wardroom itself at the first start. The price: an article in another language cannot be translated in the window either.
+
 ## User stories
 
 - As the owner, I install Wardroom on Windows with one command and open it from the Start menu, like any other program.
@@ -81,12 +98,12 @@ Decided by the owner on 2026-12-03, after the test of the application:
 **Starting**
 
 - Opening Wardroom starts it and shows a short start page in the window until the application is ready, then the login or the setup wizard.
-- A second start, while Wardroom runs, opens a window of the running application and exits.
+- A second start, while Wardroom runs, brings the window of the running application to the front, or opens one when none is open, and exits.
 - Wardroom finds the running application through a file in the data folder with its port and process ID, and checks that the port answers as Wardroom. A file left behind by a crash is ignored.
 
 **The window**
 
-- Edge in app mode at `http://127.0.0.1:{port}`, without an address bar or tabs, with the Wardroom icon and the profile of the data folder.
+- Edge in app mode at `http://127.0.0.1:{port}`, without an address bar or tabs, with the Wardroom icon and the profile of the data folder. Its offer to translate pages is switched off.
 - Without Edge, the default browser opens the same address.
 - Closing the window leaves Wardroom running. The first time, a message of the icon says "Wardroom keeps running in the notification area. Quit it there."
 
@@ -109,7 +126,7 @@ Decided by the owner on 2026-12-03, after the test of the application:
 
 ## Release workflow
 
-- The workflow of the image stays as it is. A second job on a Windows machine of GitHub builds the MSI from the same jar with `jpackage`, starts it once in the desktop mode as a check, and attaches it to the release.
+- The workflow of the image stays as it is. A second job on a Windows machine of GitHub builds the MSI from the same jar with `jpackage`, starts it once in the desktop mode as a check, and attaches it to the release. The job is a workflow of its own, `windows-installer.yml`, which CI also calls; it builds the jar on the Windows machine and runs the tests there.
 - Then `wingetcreate update stekhub.Wardroom` opens a pull request for the new version in Microsoft's package repository, with the token stored as a secret of the repository.
 - When the winget step fails, the rest of the release is not affected. `CONTRIBUTING.md` says what to do.
 - Once, by hand: `wingetcreate new` with the first MSI creates the package `stekhub.Wardroom`.
@@ -126,11 +143,11 @@ Decided by the owner on 2026-12-03, after the test of the application:
 - A module `windows` holds the switch, the port, the window, the icon and "Start with Windows". The name says that it is for Windows only. Other modules do not depend on it, apart from the kind of key protection in the `platform` module (ADR 0037).
 - The `Host` check is a filter before Spring Security, active only in the desktop mode.
 - The icon uses `java.awt.SystemTray`. The registry and DPAPI are reached through JNA.
-- How Java learns that Windows asks it to close, without a console window, is checked at the start of the step. If the JVM ends without running its shutdown hooks, the module `windows` listens for the request of Windows itself. Checked on 2026-12-03 with a start by `java`: the JVM runs its shutdown hooks, and Wardroom closes in order. It is checked again with the launcher of the installer.
+- How Java learns that Windows asks it to close, without a console window, is checked at the start of the step. If the JVM ends without running its shutdown hooks, the module `windows` listens for the request of Windows itself. Checked on 2026-12-03 with a start by `java`: the JVM runs its shutdown hooks, and Wardroom closes in order. It is checked again with the launcher of the installer. Checked on 2026-12-03 with the launcher of `jpackage`: the same.
 - The file log is switched on by the Spring profile `windows-app`, which the start of the desktop mode sets.
 - The log files use the logging of Spring Boot with a rolling file, active only in the desktop mode.
 - `jpackage` builds the MSI with `--win-per-user-install`, `--win-upgrade-uuid` (fixed), `--install-dir` (`Programs\Wardroom` below `%LOCALAPPDATA%`), `--win-menu`, `--win-shortcut`, `--win-dir-chooser` and `--win-shortcut-prompt`, and the launcher with `-Dwardroom.windows-app=true` and the memory options of the image (`JAVA_OPTS` in the `Dockerfile`).
-- The removal of the entry of "Start with Windows" is added to the installer definition of `jpackage` through its resource folder (`--resource-dir`). Where `jpackage` puts a per-user installation by default is checked at the start of the step.
+- The removal of the entry of "Start with Windows" is added to the installer definition of `jpackage` through its resource folder (`--resource-dir`). Where `jpackage` puts a per-user installation by default is checked at the start of the step. The addition is a step in `windows/installer/main.wxs` that deletes the value with `reg.exe`, only when the program is removed. The check of the built MSI asserts the folder of the installation.
 
 ## Data model changes
 
