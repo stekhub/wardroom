@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The installer definition of jpackage (JDK 25) with two additions for Wardroom, marked "Wardroom:"
-  below: uninstalling removes the entry of "Start with Windows" (spec 026), and the folder
-  "Programs" above the folder of the installation is listed for removal. When the JDK of the build
-  changes, compare this file with the main.wxs of its jpackage and carry the additions over.
+  The installer definition of jpackage (JDK 25) with three additions for Wardroom, marked "Wardroom:"
+  below: uninstalling removes the entry of "Start with Windows" (spec 026), the folder "Programs"
+  above the folder of the installation is listed for removal, and the pages show the pictures of
+  Wardroom. When the JDK of the build changes, compare this file with the main.wxs of its
+  jpackage and carry the additions over.
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
      xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
@@ -131,6 +132,13 @@
         <RemoveFolder Id="WardroomRemoveProgramsFolder" On="uninstall"/>
       </Component>
     </DirectoryRef>
+
+    <!--
+      Wardroom: the pictures of the installer's pages, in place of the ones of the toolset. The
+      build script names the folder they are in.
+    -->
+    <WixVariable Id="WixUIDialogBmp" Value="$(env.WARDROOM_INSTALLER_FOLDER)\dialog.bmp"/>
+    <WixVariable Id="WixUIBannerBmp" Value="$(env.WARDROOM_INSTALLER_FOLDER)anner.bmp"/>
 
     <UIRef Id="JpUI"/>
 

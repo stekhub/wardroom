@@ -30,7 +30,7 @@ import org.springframework.context.event.ContextClosedEvent;
  * Starts Wardroom as the Windows app (ADR 0036, spec 026), around the same application as the image:
  *
  * <ol>
- * <li>A second start opens a window of the Wardroom that already runs, and ends.</li>
+ * <li>A second start shows the window of the Wardroom that already runs, or opens one, and ends.</li>
  * <li>Otherwise a short start page answers on the port of the app, and the window opens at once.</li>
  * <li>The application starts on that port, on the loopback address only, with its data in the owner's own
  * application data folder and its log also in files there.</li>
@@ -113,6 +113,7 @@ public final class WindowsApp {
                 instanceFile.markCloseMessageShown();
             }
         });
+        window.watch();
         if (!inBackground) {
             window.open(address);
         }
@@ -175,7 +176,7 @@ public final class WindowsApp {
 
     private static void openWindowOfTheRunningWardroom(Path windowProfile, URI address, boolean inBackground) {
         if (!inBackground) {
-            AppWindow.launch(windowProfile, address);
+            AppWindow.show(windowProfile, address);
         }
     }
 

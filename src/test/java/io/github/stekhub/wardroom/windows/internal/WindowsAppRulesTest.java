@@ -43,7 +43,7 @@ class WindowsAppRulesTest {
         assertThat(AppWindow.edgeCommand(Path.of("msedge.exe"), profile, URI.create("http://127.0.0.1:49231/")))
                 .startsWith("msedge.exe", "--app=http://127.0.0.1:49231/",
                         "--user-data-dir=" + profile.toAbsolutePath())
-                .contains("--no-first-run");
+                .contains("--no-first-run", "--disable-features=Translate");
     }
 
     @Test

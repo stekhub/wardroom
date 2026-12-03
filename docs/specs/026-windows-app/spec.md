@@ -67,6 +67,16 @@ Added by the AI assistant while building the installer on 2026-12-03, open to a 
 23. The Start menu entry is in a group "Wardroom".
 24. The icon of the program is the logo on a white tile with rounded corners.
 
+Added by the AI assistant after the owner's test of the installer on 2026-12-03, open to a veto:
+
+25. Wardroom finds its window by the profile of the window, not by the process it started. So a window that a second start opened also gets the Wardroom icon, and closing it is noticed.
+26. A second start brings the open window to the front. It opens a new window only when none is open.
+27. The pages of the installer show the Wardroom logo in place of the pictures of the installer toolset.
+
+Decided by the owner on 2026-12-03, after the test of the installer:
+
+28. The window does not offer to translate the page. On a Windows that is not in English, Edge would offer to translate Wardroom itself at the first start. The price: an article in another language cannot be translated in the window either.
+
 ## User stories
 
 - As the owner, I install Wardroom on Windows with one command and open it from the Start menu, like any other program.
@@ -88,12 +98,12 @@ Added by the AI assistant while building the installer on 2026-12-03, open to a 
 **Starting**
 
 - Opening Wardroom starts it and shows a short start page in the window until the application is ready, then the login or the setup wizard.
-- A second start, while Wardroom runs, opens a window of the running application and exits.
+- A second start, while Wardroom runs, brings the window of the running application to the front, or opens one when none is open, and exits.
 - Wardroom finds the running application through a file in the data folder with its port and process ID, and checks that the port answers as Wardroom. A file left behind by a crash is ignored.
 
 **The window**
 
-- Edge in app mode at `http://127.0.0.1:{port}`, without an address bar or tabs, with the Wardroom icon and the profile of the data folder.
+- Edge in app mode at `http://127.0.0.1:{port}`, without an address bar or tabs, with the Wardroom icon and the profile of the data folder. Its offer to translate pages is switched off.
 - Without Edge, the default browser opens the same address.
 - Closing the window leaves Wardroom running. The first time, a message of the icon says "Wardroom keeps running in the notification area. Quit it there."
 

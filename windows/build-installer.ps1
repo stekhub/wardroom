@@ -74,6 +74,8 @@ foreach ($option in $javaOptions) {
     $arguments += @('--java-options', $option)
 }
 if ($Type -eq 'msi') {
+    # The installer definition takes the pictures of its pages from this folder.
+    $env:WARDROOM_INSTALLER_FOLDER = Join-Path $PSScriptRoot 'installer'
     $arguments += @(
         # Shows what the installer toolset says; without it, a failure has no reason.
         '--verbose',

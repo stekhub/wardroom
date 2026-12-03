@@ -194,7 +194,7 @@ Or download `Wardroom-….msi` from the [releases](https://github.com/stekhub/wa
 ### The window and the notification area
 
 - Open Wardroom from the Start menu. A short start page is shown until Wardroom is ready.
-- The window is a window of Microsoft Edge without an address bar. It has its own profile, apart from your Edge. Without Edge, Wardroom opens in your default browser.
+- The window is a window of Microsoft Edge without an address bar. It has its own profile, apart from your Edge, and it does not offer to translate pages. Without Edge, Wardroom opens in your default browser.
 - A link in an article opens in your default browser, after the usual question.
 - Closing the window does not quit Wardroom. It keeps your groups up to date, and its icon stays in the notification area. A double-click on the icon opens the window again.
 - A right-click on the icon shows the menu: "Open", "Start with Windows", "Reset account…" and "Quit".

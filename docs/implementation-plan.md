@@ -384,9 +384,26 @@ Checked by the AI assistant, on Windows 11 with the program folder that `jpackag
 - The messages that Windows sends at logoff, at shutdown and for an installer were sent to the process. Wardroom shut down in order, as with a start by `java`. This closes the open point of spec 026.
 - The launcher runs as two processes of `Wardroom.exe`: a small one that waits, and the one with Java.
 
+Checked in CI, on a Windows machine of GitHub:
+
+- All tests pass on Windows.
+- The MSI is built and passes `check-installer.ps1`: it installs to `%LOCALAPPDATA%\Programs\Wardroom` with a Start menu entry, the installed Wardroom answers as running and protects its key with Windows, and uninstalling removes the program and the entry of "Start with Windows" and keeps the data folder.
+- The first build failed: Windows Installer wants every folder in the user profile listed for removal, and `jpackage` lists only the last folder of `Programs\Wardroom`. The installer definition got a second addition that lists the folder `Programs`. Windows removes it only when it is empty.
+- The MSI has 114 MB.
+
+After the owner's first test of the MSI (2026-12-03):
+
+- **The icon in the taskbar was blurred.** The owner had opened the window from the Start menu while Wardroom ran. That second start opened the window from its own process, and the running Wardroom gave its icon only to windows it had started itself. Now Wardroom finds the window by its profile folder: Edge has a hidden window for each profile in use, with the folder as its title. So every window of the profile gets the icon, and closing it is noticed, whoever opened it.
+- **A second start brings the open window to the front** and opens a new one only when none is open. Before, it opened a second window.
+- **The pages of the installer show the Wardroom logo,** in place of the red pictures of the installer toolset: `dialog.bmp` and `banner.bmp` in `windows/installer/`. The build script hands their folder to the installer definition in the variable `WARDROOM_INSTALLER_FOLDER`.
+- **The window no longer offers to translate the page,** decided by the owner. Edge offered it at the first start on a Windows that is not in English, and the owner translated Wardroom by accident. The window is started with `--disable-features=Translate`. Tried by the AI assistant: with a new profile, the offer appeared without the option and did not appear with it.
+- **The version is `1.1.1-SNAPSHOT` for this test,** decided by the owner. The MSI of the run is built as 1.1.1 and installs over the 1.1.0 of the first test, which tries the update. The release sets its own version.
+- **The logo fills more of the icon of the program:** 90 percent of the width of the tile, before 76.
+- Tried by the AI assistant with the jar and a scratch data folder: Wardroom was started in the background and the window was opened by a second start. The window had Wardroom's icon in the size of the taskbar, where a window that Wardroom does not follow has the stretched icon of the browser. A third start opened no further window. The pictures of the installer are not built into an MSI yet; that happens in CI, and how they look is for the owner.
+
 Not checked by the AI assistant:
 
-- **The MSI itself.** This machine has no WiX Toolset, so the MSI, the changed installer definition and `check-installer.ps1` ran nowhere yet. They run for the first time in CI, when the branch is pushed.
+- **The dialogs of the MSI.** This machine has no WiX Toolset, so the MSI was only built and checked in CI, where it is installed silently.
 - **The winget job.** It needs a release, the secret `WINGET_TOKEN` and the package `stekhub.Wardroom`, which is created by hand with the first MSI.
 - By hand, for the owner, with the MSI of the CI run: the dialogs of the installer, the Start menu entry and the desktop shortcut with their icon, "Start with Windows" from the installed program, an update over a running version, uninstalling with "Start with Windows" turned on.
 
