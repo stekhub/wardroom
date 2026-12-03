@@ -211,8 +211,9 @@ public final class AppWindow {
                 "--no-default-browser-check",
                 "--disable-background-mode",
                 "--disable-sync",
-                // Edge would offer to translate Wardroom itself on a Windows that is not in English.
-                "--disable-features=Translate");
+                // Edge would offer to translate Wardroom itself on a Windows that is not in English. Its own
+                // name of the feature is the one that counts; the general one alone changes nothing.
+                "--disable-features=Translate,msEdgeTranslate");
     }
 
     private static Optional<Path> findEdge() {
