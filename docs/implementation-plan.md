@@ -359,6 +359,37 @@ Decided by the owner on 2026-12-03, after a check of spec 026 against release 1.
 
 Progress notes, deviations and findings, newest first.
 
+**Step 26, Windows app: the installer (2026-12-03)**
+
+Built in the second part (tasks 4 and 5 of spec 026):
+
+- `windows/build-installer.ps1` builds the MSI with `jpackage` from the jar of the build, with the options of the spec. `windows/installer/` has the icon of the program and the installer definition.
+- Uninstalling removes the entry of "Start with Windows": the installer definition of `jpackage` got one step that deletes the value under `Run`, only when the program is removed and not when a new version replaces it.
+- `windows/check-installer.ps1` installs an MSI silently, checks the folder and the Start menu entry, starts Wardroom in the background on a data folder of its own, waits until it answers as running, and uninstalls it. It also checks that the entry of "Start with Windows" is gone and the data folder is kept.
+- The workflow `windows-installer.yml` runs on a Windows machine: all tests, the MSI, the check. The release workflow calls it after the release was created and attaches the MSI; a last job offers the version to winget with `wingetcreate` and may fail without failing the release.
+- The README, the user guide (a section "Wardroom on Windows") and `CONTRIBUTING.md`.
+
+Added by the AI assistant, open to a veto:
+
+- **CI builds and checks the MSI at every push,** not only the release. So the tests of the key protection of Windows run at every push, and the MSI of a branch can be downloaded from the run and tried before a release. The spec asks for the Windows job in the release workflow only.
+- **`-Xms32m` in the launcher,** besides the memory options of the image. On a computer with much memory, Java takes the whole heap of 160 MB at the start. Measured on this machine with 32 GB, 25 seconds after a start in the background: 367 MB of private memory without the option, 290 MB with it.
+- **The Start menu entry is in a group "Wardroom".** Without a name, `jpackage` puts it into a group "Unknown".
+- **The icon of the program is the logo on a white tile with rounded corners.** The icon of a shortcut cannot follow a light or dark Windows as the icons of the window and of the notification area do, and the dark blue of the logo is hard to see on a dark background.
+- **The step of the uninstaller runs `reg.exe`,** which is part of Windows. A console window may flash for a moment at uninstalling. The quiet way of the installer toolset differs between its versions.
+- **The Java runtime of the MSI has all modules of the JDK,** the default of `jpackage`. The program folder has 189 MB, of which the runtime has 119 MB. A smaller set of modules would save space and can break a rarely used part unnoticed, such as a character set of an old article.
+
+Checked by the AI assistant, on Windows 11 with the program folder that `jpackage` built (`-Type app-image`):
+
+- The launcher started Wardroom in the background on a scratch data folder; it answered as running after 5 seconds.
+- The messages that Windows sends at logoff, at shutdown and for an installer were sent to the process. Wardroom shut down in order, as with a start by `java`. This closes the open point of spec 026.
+- The launcher runs as two processes of `Wardroom.exe`: a small one that waits, and the one with Java.
+
+Not checked by the AI assistant:
+
+- **The MSI itself.** This machine has no WiX Toolset, so the MSI, the changed installer definition and `check-installer.ps1` ran nowhere yet. They run for the first time in CI, when the branch is pushed.
+- **The winget job.** It needs a release, the secret `WINGET_TOKEN` and the package `stekhub.Wardroom`, which is created by hand with the first MSI.
+- By hand, for the owner, with the MSI of the CI run: the dialogs of the installer, the Start menu entry and the desktop shortcut with their icon, "Start with Windows" from the installed program, an update over a running version, uninstalling with "Start with Windows" turned on.
+
 **Step 26, Windows app: the application (2026-12-03)**
 
 Decided by the owner on 2026-12-03: the step is built in two parts. The first is the application itself, tried from the jar. The second is the installer, the Windows job of the release workflow, winget and the user documentation.
