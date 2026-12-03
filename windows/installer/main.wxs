@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The installer definition of jpackage (JDK 25) with one addition for Wardroom, marked "Wardroom:"
-  below: uninstalling removes the entry of "Start with Windows" (spec 026). When the JDK of the
-  build changes, compare this file with the main.wxs of its jpackage and carry the addition over.
+  The installer definition of jpackage (JDK 25) with two additions for Wardroom, marked "Wardroom:"
+  below: uninstalling removes the entry of "Start with Windows" (spec 026), and the folder
+  "Programs" above the folder of the installation is listed for removal. When the JDK of the build
+  changes, compare this file with the main.wxs of its jpackage and carry the additions over.
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
      xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
@@ -82,6 +83,7 @@
       <ComponentGroupRef Id="Files"/>
       <ComponentGroupRef Id="FileAssociations"/>
       <ComponentGroupRef Id="FragmentOsCondition"/>
+      <ComponentRef Id="WardroomProgramsFolder"/>
     </Feature>
 
     <CustomAction Id="JpSetARPINSTALLLOCATION" Property="ARPINSTALLLOCATION" Value="[INSTALLDIR]" />
@@ -114,6 +116,21 @@
     <CustomAction Id="WardroomRemoveStartEntry" Directory="TARGETDIR" Execute="deferred" Impersonate="yes"
       Return="ignore"
       ExeCommand="&quot;[SystemFolder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v Wardroom /f" />
+
+    <!--
+      Wardroom: the installation is in Programs\Wardroom below the application data of the user.
+      Windows Installer wants every folder in the user profile listed for removal, and jpackage
+      lists only the last one. The ID is the one jpackage gives the folder "Programs"; it comes
+      from the path, so it changes only with the option of the install folder. Windows removes the
+      folder only when it is empty, so the programs of others stay.
+    -->
+    <DirectoryRef Id="dir3b50371ef2d03bb0b1971278ecbab3a3">
+      <Component Id="WardroomProgramsFolder" Guid="3f6ec82e-d723-4eb1-8f82-b84786d8d5c8">
+        <RegistryValue Root="HKCU" Key="Software\stekhub\Wardroom" Name="ProgramsFolder" Type="integer" Value="1"
+          KeyPath="yes"/>
+        <RemoveFolder Id="WardroomRemoveProgramsFolder" On="uninstall"/>
+      </Component>
+    </DirectoryRef>
 
     <UIRef Id="JpUI"/>
 
