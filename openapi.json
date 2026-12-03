@@ -6,8 +6,13 @@
           "version" : {
             "description" : "The version of Wardroom, for example 0.9.0; null in a development build without version information",
             "type" : "string"
+          },
+          "windowsApp" : {
+            "description" : "Whether Wardroom runs as the Windows app, which is updated with winget",
+            "type" : "boolean"
           }
         },
+        "required" : [ "windowsApp" ],
         "type" : "object"
       },
       "ArticleContent" : {
@@ -396,6 +401,16 @@
           }
         },
         "required" : [ "mediaType", "size" ],
+        "type" : "object"
+      },
+      "OpenLinkRequest" : {
+        "properties" : {
+          "url" : {
+            "description" : "The address to open, http or https",
+            "type" : "string"
+          }
+        },
+        "required" : [ "url" ],
         "type" : "object"
       },
       "PasswordChangeRequest" : {
@@ -3175,6 +3190,58 @@
         },
         "summary" : "Hides the hint until a still newer version is released",
         "tags" : [ "Updates" ]
+      }
+    },
+    "/api/windows-app/open-link" : {
+      "post" : {
+        "operationId" : "openLink",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OpenLinkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "The browser was asked to open the address"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The address is not a valid http or https address"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Wardroom does not run as the Windows app"
+          },
+          "500" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No browser could be asked"
+          }
+        },
+        "summary" : "Opens an address in the default browser; only in the Windows app",
+        "tags" : [ "Windows app" ]
       }
     }
   },

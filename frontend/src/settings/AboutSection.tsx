@@ -1,14 +1,12 @@
-import { useQuery } from '@tanstack/react-query'
 import { ExternalLink } from 'lucide-react'
 import { type ReactNode, type SyntheticEvent, useId, useState } from 'react'
 import { toast } from 'sonner'
-import { api } from '@/api/client'
 import { problemMessage, UNEXPECTED_ERROR } from '@/api/problem'
-import type { components } from '@/api/schema'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useAbout } from '@/settings/aboutState'
 import { type Settings, useSaveSettings, useSettings } from '@/settings/settingsState'
 import { SettingsSectionFrame } from '@/settings/SettingsSectionFrame'
 import { HeaderLogo } from '@/theme/WardroomLogo'
@@ -19,36 +17,27 @@ import {
   useDismissUpdate,
 } from '@/updates/updateState'
 
-type About = components['schemas']['About']
-
 /**
  * The repository of Wardroom. A modified version keeps this link as its "Based on Wardroom" and
  * adds its own (ADR 0011).
  */
 export const REPOSITORY = 'https://github.com/stekhub/wardroom'
 
+/** How the Windows app is updated (spec 026). */
+export const WINGET_UPGRADE = 'winget upgrade stekhub.Wardroom'
+
 /** The part of the user guide that explains how to update. */
 const UPDATE_GUIDE = '/blob/main/docs/user-guide.md#backups-and-updates'
 
-const ABOUT_KEY = ['about'] as const
-
 const externalLink =
   'inline-flex min-h-6 items-center gap-1 text-primary underline underline-offset-2 hover:no-underline'
-
-async function fetchAbout(): Promise<About> {
-  const { data, response } = await api.GET('/api/about')
-  if (data === undefined) {
-    throw new Error(`Unexpected answer ${String(response.status)} to the about request`)
-  }
-  return data
-}
 
 /**
  * The settings section "About": version, the hint that a newer version is available and the
  * setting of its check (spec 025), license and the links to the repository (UI concept).
  */
 export function AboutSection() {
-  const about = useQuery({ queryKey: ABOUT_KEY, queryFn: fetchAbout, retry: false })
+  const about = useAbout()
   const settings = useSettings()
   const update = useAvailableVersion()
 
@@ -59,6 +48,7 @@ export function AboutSection() {
         {about.data !== undefined && (
           <p className="text-sm">
             {about.data.version == null ? 'Development build' : `Version ${about.data.version}`}
+            {about.data.windowsApp && ' · Windows app'}
           </p>
         )}
         {about.data === undefined && about.isError && (
@@ -67,7 +57,9 @@ export function AboutSection() {
         {about.data === undefined && !about.isError && (
           <Skeleton aria-hidden="true" className="h-5 w-32" />
         )}
-        {update !== null && <UpdateHint update={update} />}
+        {update !== null && (
+          <UpdateHint update={update} windowsApp={about.data?.windowsApp === true} />
+        )}
       </div>
       {settings.data !== undefined && <UpdateCheckForm settings={settings.data} />}
       {settings.data === undefined && settings.isError && (
@@ -102,8 +94,11 @@ export function AboutSection() {
   )
 }
 
-/** "Wardroom 1.1.0 is available." with the release notes and "Dismiss" (spec 025). */
-function UpdateHint({ update }: { update: Update }) {
+/**
+ * "Wardroom 1.1.0 is available." with the release notes and "Dismiss" (spec 025). The Windows app
+ * adds the command that updates it (spec 026).
+ */
+function UpdateHint({ update, windowsApp }: { update: Update; windowsApp: boolean }) {
   const dismissUpdate = useDismissUpdate()
   const [dismissing, setDismissing] = useState(false)
   const version = update.availableVersion ?? ''
@@ -118,28 +113,35 @@ function UpdateHint({ update }: { update: Update }) {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-      <p className="font-medium">Wardroom {version} is available.</p>
-      {update.releaseNotesUrl != null && (
-        <a
-          href={update.releaseNotesUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={externalLink}
+    <div className="grid gap-1 text-sm">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className="font-medium">Wardroom {version} is available.</p>
+        {update.releaseNotesUrl != null && (
+          <a
+            href={update.releaseNotesUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={externalLink}
+          >
+            Release notes <ExternalLink aria-hidden="true" className="size-3.5" />
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={dismissing}
+          onClick={() => void dismiss()}
         >
-          Release notes <ExternalLink aria-hidden="true" className="size-3.5" />
-          <span className="sr-only">(opens in a new tab)</span>
-        </a>
+          Dismiss
+        </Button>
+      </div>
+      {windowsApp && (
+        <p className="text-muted-foreground">
+          Update with: <code className="font-mono text-foreground">{WINGET_UPGRADE}</code>
+        </p>
       )}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={dismissing}
-        onClick={() => void dismiss()}
-      >
-        Dismiss
-      </Button>
     </div>
   )
 }

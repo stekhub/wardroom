@@ -1,12 +1,14 @@
 import { useNavigate, useSearchParams } from 'react-router'
+import { Continue, TargetAddress, TargetDomain } from '@/articles/LeavingDialog'
 import { openableUrl } from '@/articles/textRules'
 import { Button } from '@/components/ui/button'
 import { MAIN_CONTENT_ID } from '@/shell/pageFocus'
 import { SkipLink } from '@/shell/SkipLink'
 
 /**
- * The page a link in an article leads to (spec 007, "Leaving page"). It shows where the link
- * goes and opens the target only after a click.
+ * The page a link in an article leads to when it is opened in a new tab or window (spec 007,
+ * "Leaving Wardroom"); a plain click asks in a dialog instead. It shows where the link goes and
+ * opens the target only after a click.
  *
  * Anyone can build a link to this page with any target, so nothing in its address is trusted: the
  * target is checked again, shown as text only and never opened by itself.
@@ -37,7 +39,7 @@ export function LeavingPage() {
             <p className="text-sm text-muted-foreground">
               Wardroom opens only addresses that start with http:// or https://.
             </p>
-            {address !== '' && <Address address={address} />}
+            {address !== '' && <TargetAddress address={address} />}
             <div className="flex justify-end">
               <Button variant="outline" onClick={stay}>
                 Stay
@@ -48,37 +50,18 @@ export function LeavingPage() {
           <>
             <h1 className="text-lg font-semibold">You are leaving Wardroom</h1>
             <p className="text-sm text-muted-foreground">This link leads to</p>
-            <p className="text-xl font-semibold break-all" data-testid="target-domain">
-              {target.hostname}
-            </p>
+            <TargetDomain target={target} />
             {/* The address as the browser reads it: what is shown is what "Continue" opens. */}
-            <Address address={target.href} />
+            <TargetAddress address={target.href} />
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={stay}>
                 Stay
               </Button>
-              <Button asChild>
-                {/* The target gets no referrer and no handle on a tab of Wardroom. */}
-                <a href={target.href} rel="noopener noreferrer">
-                  Continue
-                </a>
-              </Button>
+              <Continue target={target} onClose={stay} sameTab />
             </div>
           </>
         )}
       </div>
     </main>
-  )
-}
-
-/** The complete address as plain text. It can be long, so it breaks anywhere. */
-function Address({ address }: { address: string }) {
-  return (
-    <p
-      className="rounded-md bg-muted p-3 font-mono text-xs break-all text-muted-foreground"
-      data-testid="target-address"
-    >
-      {address}
-    </p>
   )
 }

@@ -24,7 +24,7 @@ test('the section shows the version of the backend', async () => {
 
 test('a build without version information is a development build', async () => {
   backendLoggedIn()
-  server.use(http.get('/api/about', () => HttpResponse.json({ version: null })))
+  server.use(http.get('/api/about', () => HttpResponse.json({ version: null, windowsApp: false })))
 
   await openAboutSection()
 
@@ -209,4 +209,31 @@ test('"Check for new versions" is on by default and is saved with its button', a
   await waitFor(() => {
     expect(hintWasAskedFor).toHaveLength(1)
   })
+})
+
+test('the Windows app says what it is and how it is updated', async () => {
+  backendLoggedIn()
+  backendWithNewerVersion()
+  server.use(
+    http.get('/api/about', () => HttpResponse.json({ version: '1.0.0', windowsApp: true })),
+  )
+
+  await openAboutSection()
+
+  expect(await screen.findByText('Version 1.0.0 · Windows app')).toBeVisible()
+  expect(await screen.findByText('Wardroom 1.1.0 is available.')).toBeVisible()
+  expect(screen.getByText('winget upgrade stekhub.Wardroom')).toBeVisible()
+  expect(screen.getByText(/Update with:/)).toBeVisible()
+})
+
+test('outside the Windows app the hint names no winget command', async () => {
+  backendLoggedIn()
+  backendWithNewerVersion()
+
+  await openAboutSection()
+
+  expect(await screen.findByText('Wardroom 1.1.0 is available.')).toBeVisible()
+  expect(screen.getByText('Version 0.9.0')).toBeVisible()
+  expect(screen.queryByText(/winget/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/Windows app/)).not.toBeInTheDocument()
 })

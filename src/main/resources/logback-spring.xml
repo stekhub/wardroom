@@ -17,4 +17,26 @@
     <root level="INFO">
         <appender-ref ref="STDOUT"/>
     </root>
+
+    <!--
+      In the Windows app nobody sees the standard output, so the log is also written to files in the data folder:
+      logs\wardroom.log, a new file every day, kept for 7 days (ADR 0036). Format and levels are the same.
+    -->
+    <springProfile name="windows-app">
+        <springProperty name="LOG_FOLDER" source="wardroom.log-folder"/>
+        <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+            <file>${LOG_FOLDER}/wardroom.log</file>
+            <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+                <fileNamePattern>${LOG_FOLDER}/wardroom.%d{yyyy-MM-dd}.log</fileNamePattern>
+                <maxHistory>7</maxHistory>
+            </rollingPolicy>
+            <encoder>
+                <charset>UTF-8</charset>
+                <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSS'Z', UTC} %-5level %logger{40} - %replace(%replace(%msg){'\r','\\r'}){'\n','\\n'}%n%ex</pattern>
+            </encoder>
+        </appender>
+        <root level="INFO">
+            <appender-ref ref="FILE"/>
+        </root>
+    </springProfile>
 </configuration>

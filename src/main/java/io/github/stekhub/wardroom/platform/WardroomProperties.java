@@ -11,10 +11,12 @@ import org.springframework.validation.annotation.Validated;
  *                          It is {@code /config} in the container.
  * @param encryptionKeyFile the value of {@code WARDROOM_ENCRYPTION_KEY_FILE}: a file outside the data directory that
  *                          holds the key for the stored NNTP password (ADR 0025). Empty or absent when not set.
+ * @param windowsApp        whether Wardroom runs as the Windows app (ADR 0036). Only the launcher of the Windows
+ *                          installer sets it; it is never guessed from the operating system.
  */
 @Validated
 @ConfigurationProperties("wardroom")
-public record WardroomProperties(@NotNull Path dataDir, String encryptionKeyFile) {
+public record WardroomProperties(@NotNull Path dataDir, String encryptionKeyFile, boolean windowsApp) {
 
     public Path databaseFile() {
         return dataDir.resolve("wardroom.db");

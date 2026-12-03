@@ -31,7 +31,7 @@ The order in which the MVP is built, and the status of each step. Each step is o
 | 23 | Classic view | Spec 019; spec 008 | Done |
 | 24 | Choosing the groups of a post | Spec 024; spec 009 | Done |
 | 25 | Release 1.0 | Spec 025; ADR 0004, 0038, 0039, 0040, 0041, 0042, 0043; CONTRIBUTING | Done |
-| 26 | Windows app (after 1.0) | Spec 026; ADR 0036, 0037 | Not started |
+| 26 | Windows app (after 1.0) | Spec 026; ADR 0036, 0037 | In progress |
 | 27 | Installable web app (after 1.0) | Spec 017 | Not started |
 | 28 | Notifications (after 1.0) | Spec 018 | Not started |
 | 29 | Bookmarks (after 1.0) | Spec 020; ADR to be written | Not started |
@@ -279,6 +279,12 @@ Decided by the owner on 2026-11-26:
 - The key is protected with DPAPI in the desktop mode and stays a key file everywhere else, also for the image on Windows. A copy of the data folder then does not reveal the NNTP password or the secret of the second factor; moving the folder to another computer or user loses the key.
 - Signing comes later and only for the direct download; winget does not need it. The first choice is the SignPath Foundation, which signs open-source projects for free.
 
+Decided by the owner on 2026-12-03, after a check of spec 026 against release 1.0:
+
+- Windows 11 only. Windows 10 reached the end of its support and is not tested.
+- The docs say clearly that the desktop mode is for Windows only. An app for macOS or Linux would need its own parts. Added by the AI assistant, open to a veto: the module is called `windows` instead of `desktop`.
+- Proposed by the AI assistant and accepted: a double-click on the icon opens the window; the launcher uses the memory options of the image; the program is installed to `%LOCALAPPDATA%\Programs\Wardroom`, apart from the data folder; uninstalling removes the entry of "Start with Windows"; Wardroom quits as with "Quit" when Windows asks programs to close; the login stays as it is. Details in [spec 026](specs/026-windows-app/spec.md).
+
 **The application**
 
 - Wardroom runs on Windows without Docker, in its own window. It is the same application as the image, with a small desktop mode on top: it listens on `127.0.0.1` only, on a free port, keeps its data in the user's own application data folder, and a second start brings the open window to the front.
@@ -352,6 +358,73 @@ Decided by the owner on 2026-11-26:
 ## Notes
 
 Progress notes, deviations and findings, newest first.
+
+**Step 26, Windows app: the application (2026-12-03)**
+
+Decided by the owner on 2026-12-03: the step is built in two parts. The first is the application itself, tried from the jar. The second is the installer, the Windows job of the release workflow, winget and the user documentation.
+
+Built in the first part (tasks 1 to 3 of spec 026):
+
+- The switch `wardroom.windows-app=true`. `WardroomApplication` hands the start to `WindowsApp` of the new module `windows` when it is set. On another system than Windows the start stops with the reason.
+- The web server listens on `127.0.0.1` only, on a port that is picked once and used again (`desktop.port` in the data folder). A request with another `Host` gets `421`, before Spring Security. Headers of a reverse proxy are not honored in the desktop mode.
+- The data folder is `%LOCALAPPDATA%\Wardroom`, unless `--wardroom.data-dir` names another one. The log is also written to `logs\wardroom.log` there, a new file every day, kept for 7 days.
+- The key is protected by Windows in `credentials.dpapi` (ADR 0037). An unprotected `credentials.key` is protected and deleted. `WARDROOM_ENCRYPTION_KEY_FILE` stops the start.
+- A start page answers on the port until the application takes it, so the window opens at once. A second start opens a window of the running Wardroom and ends.
+- The window is Edge in app mode with a profile of its own, `window\` in the data folder; without Edge, the default browser.
+- The icon in the notification area with "Open", "Start with Windows", "Reset account…" and "Quit"; a double-click opens the window. The first time the window is closed, a message says that Wardroom keeps running.
+- `GET /api/about` has `windowsApp`. "About" shows "Windows app" next to the version, and the update hint shows `winget upgrade stekhub.Wardroom`.
+- The version is `1.1.0-SNAPSHOT`, and `UpgradeTest` has the line of 1.0.0. The data of that test is written with the columns of 0.9.0, which 1.0.0 no longer has; for 1.0.0 the test writes it at schema 20 and migrates it to schema 23, as an updated installation has it.
+
+Added by the AI assistant, open to a veto:
+
+- **A status address without a login, `/windows-app/start-status`.** Spec 026 says "no other endpoint". The start page needs to learn that the application has taken over, and a second start has to check that the port answers as Wardroom, as the spec asks. The address answers only "Wardroom" and "starting", "running" or "failed". It is not below `/api` and not part of the OpenAPI specification.
+- **"Quit" also closes the window.** Otherwise it stays open and shows a page that no longer answers.
+- **"Reset account…" closes the window and opens a new one,** so it starts at the setup and does not show the old account.
+- **"Start with Windows" can only be chosen when Wardroom was started by the installed program.** Started from the jar, there is no program that Windows could start; the menu entry is greyed out.
+- **Keys that cannot be used are kept, not deleted.** A protected key that this Windows user cannot decrypt is renamed to `credentials.dpapi.unreadable` before a new one is created. A protected key that is replaced by a copied-in `credentials.key` is renamed to `credentials.dpapi.replaced`.
+- **Two icons for the notification area,** the light logo for a dark taskbar and the dark logo for a light one, chosen by the setting of Windows when Wardroom starts. They are the current logo scaled down, as agreed.
+- **The menu of the icon is drawn by Wardroom,** in the colors, the font and with the rounded corners of the menus of Windows 11. Asked for by the owner on 2026-12-03 after the first test: the menu of Java looked like an old program and showed the "…" of "Reset account…" as a box. It is a Swing menu, so the arrow keys, Enter and Escape work.
+- **The question of "Reset account…" and the message of a failed start are a dialog drawn by Wardroom,** light or dark as the windows of Windows are, with the logo in the title bar. Asked for by the owner on 2026-12-03: the dialog of Java had the icon of Java. Tab, Enter, Space and Escape work; "Cancel" has the focus.
+- **A link in an article asks in a dialog over the article** (spec 007, changed on 2026-12-03, asked for by the owner). Before, the leaving page opened in a new tab, which in the Windows app is a browser window with an address bar and the local address. "Continue" opens the target in a new tab. The change is the same in the container, so there is one behavior. The leaving page stays for a link that is opened with the middle button, a modifier key or the menu of the browser. Added by the AI assistant, open to a veto: that the page stays for these cases.
+- **In the Windows app, a link opens in the default browser** (spec 026, point 19, decided by the owner on 2026-12-03). `LinkController` of the `windows` module takes the address, `OpenableLink` checks it, and `LinkOpener` asks Windows. The controller exists in every mode and answers `404` outside the desktop mode, so the address is in `openapi.json`. Tested: the check with addresses of files, programs and other schemes; the login and the CSRF token; the `404` in the container mode. Not tested by the AI assistant: that a browser really opens, which needs a person at the screen.
+- **Long group names in the sidebar are shortened at their start** (UI concept, "Sidebar", decided by the owner on 2026-12-03): `shortenedGroupNames` in `src/groups` gives the forms, `GroupNameLabel` in `src/shell` picks the longest one that fits by measuring.
+- **Fixed in passing, in the classic view:** opening a thread scrolled the list back to the selected row. A row is now scrolled into view once, when it becomes the selected one.
+- **The window gets its icon from Wardroom,** the logo in the sizes Windows asks for (`WindowIcon`). Asked for by the owner on 2026-12-03: the icon in the taskbar was blurred. The browser of the window makes its icon from the small icon of the page, and Windows stretches it. The browser sets its own icon again when a page is loaded, so Wardroom checks the icon as long as the window is open. A window that a second start opened while no window was open keeps the icon of the browser. To change that, the second start would ask the running Wardroom to open the window; not decided.
+- **The address that the window shows at its lower edge while the pointer is on a link stays.** The browser has no switch for it. It would go away with a window that Wardroom draws itself around the web view of Windows, which is another decision than ADR 0036, or with links that are no links, which is against the accessibility rules.
+- **The start page shows the logo,** the name and a thin progress line, in the light or the dark colors of Wardroom by the setting of Windows. Asked for by the owner on 2026-12-03.
+- **The file log is switched on by a Spring profile, `windows-app`,** which `WindowsApp` sets. The switch stays the only thing the installer sets.
+- **`AccountReset` in the `auth` module** does the reset of ADR 0017 for the menu. It is not reachable over HTTP.
+
+Checked by hand, with the built jar on a scratch data folder on Windows 11:
+
+- The start in the background: the port was picked and stored, the key was written to `credentials.dpapi`, the log files were written, and the port was used again at the next start.
+- The server listened on `127.0.0.1` only. A request with another `Host` got `421`; one with a forwarded host header was answered as usual.
+- While the application started, the status address answered "starting" from the start page and then "running" from the application, without a gap that a request noticed.
+- A second start opened an Edge window with the profile of the data folder and ended at once; the first one kept running.
+- The messages that Windows sends at logoff, at shutdown and for an installer were sent to the process by a script. Wardroom shut down in order: the web server stopped, the database was closed, and the process ID was removed from `desktop.port`. This answers the open point of spec 026 for a start with `java`; it is checked again with the launcher of the installer in the second part.
+- A file left behind by a killed process was ignored at the next start.
+
+Not checked by the AI assistant, for the owner's test:
+
+- The icon in the notification area, its menu, the double-click, the message after the first close, "Reset account…" and "Quit". They need a person at the screen.
+- How the logo looks at the size of the notification area.
+- The start page and the window as they appear on the screen, and whether Edge shows a prompt of its own in a new profile.
+- The accessibility checklist for the changed "About" section. The change is one line of text and the winget command.
+
+Open for the second part (tasks 4 and 5 of spec 026):
+
+- `jpackage`, the folder of the installation, the memory options of the launcher, and the removal of the entry of "Start with Windows" at uninstalling.
+- The Windows job of the release workflow, which can also be started by hand on a branch and then offers the MSI for a download.
+- winget, the README, the user guide and `CONTRIBUTING.md`.
+- With `java` and 160 MB of heap, the process used about 340 MB of memory in total a few seconds after the start. To be looked at with the launcher.
+
+To try it from the jar, after `mvnw.cmd verify`:
+
+```
+java -Dwardroom.windows-app=true -jar target\wardroom-1.1.0-SNAPSHOT.jar --wardroom.data-dir=C:\some\empty\folder
+```
+
+Without `--wardroom.data-dir`, the data goes to `%LOCALAPPDATA%\Wardroom`. `--background` starts without a window.
 
 **Release 1.0.0 (2026-12-02)**
 

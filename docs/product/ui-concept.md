@@ -23,7 +23,8 @@ The layout and interaction rules shared by all feature specifications. Each spec
 
 - Header: the logo, small, next to the application name, and a settings button.
 - A "Discover groups" button at the top.
-- The subscribed groups, alphabetically. Each entry shows the group icon, the group name (shortened with an ellipsis if too long, full name as tooltip) and its unread count, as "500+" above 500.
+- The subscribed groups, alphabetically. Each entry shows the group icon, the group name and its unread count, as "500+" above 500.
+- A group name that does not fit is shortened at its start, where it says the least: the parts before the last one are cut to their first letter, one at a time from the left, until the name fits. `comp.lang.javascript.frameworks` becomes `c.lang.javascript.frameworks`, then `c.l.javascript.frameworks`. The last part is never shortened; a name that still does not fit is cut at its end with an ellipsis. The full name is the tooltip and what a screen reader reads. A wider sidebar shows more of the name again. Only the sidebar shortens names. Two names can look the same when shortened; the icon and the tooltip tell them apart. (Decided by the owner on 2026-12-03; before, a long name was only cut at its end.)
 - Status icons on an entry: synchronization running, last synchronization failed, removed from the server.
 - With more groups than fit, the list scrolls. A thin scrollbar is shown while the pointer or the keyboard focus is in the sidebar.
 

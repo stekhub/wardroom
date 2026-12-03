@@ -9,6 +9,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { GroupIcon } from '@/groups/GroupIcon'
 import { type Subscription, useSubscriptions } from '@/groups/subscriptionState'
+import { GroupNameLabel } from '@/shell/GroupNameLabel'
 
 const COUNT = new Intl.NumberFormat('en')
 
@@ -65,9 +66,7 @@ export function SubscriptionList() {
           >
             <Link to={`/groups/${String(subscription.groupId)}`}>
               <GroupIcon name={subscription.name} description={subscription.description} />
-              <span className="min-w-0 flex-1 truncate" title={subscription.name}>
-                {subscription.name}
-              </span>
+              <GroupNameLabel name={subscription.name} />
               <StatusIcons subscription={subscription} />
               {subscription.unreadCount > 0 && (
                 <span

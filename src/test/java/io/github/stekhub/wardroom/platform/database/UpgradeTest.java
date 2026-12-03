@@ -27,7 +27,10 @@ import org.junit.jupiter.params.provider.CsvSource;
  */
 class UpgradeTest {
 
-    private static final String STARTING_VERSION = "1.0.0";
+    private static final String STARTING_VERSION = "1.1.0";
+
+    /** The last schema that has every column {@link #insertAnInstallation} writes; ADR 0038 and 0041 moved some. */
+    private static final int LAST_SCHEMA_WITH_THE_FIRST_COLUMNS = 20;
 
     @TempDir
     Path dataDir;
@@ -46,11 +49,18 @@ class UpgradeTest {
         "0.9.0,  13",
         "0.10.0, 18",
         "0.11.0, 20",
-        "0.12.0, 20"})
+        "0.12.0, 20",
+        "1.0.0,  23"})
     void anInstallationOfAReleasedVersionKeepsItsDataInTheUpgrade(String releasedVersion, String schemaVersion)
             throws SQLException, IOException {
-        flyway(schemaVersion).migrate();
+        // The data is written with the columns of version 0.9.0. A later schema that no longer has them, as the one
+        // of 1.0.0, gets the data before the migrations that changed them, as an installation that was updated has it.
+        String schemaOfTheData = Integer.parseInt(schemaVersion) > LAST_SCHEMA_WITH_THE_FIRST_COLUMNS
+                ? Integer.toString(LAST_SCHEMA_WITH_THE_FIRST_COLUMNS)
+                : schemaVersion;
+        flyway(schemaOfTheData).migrate();
         insertAnInstallation(releasedVersion);
+        flyway(schemaVersion).migrate();
         boolean migrationsPending = flyway("latest").info().pending().length > 0;
 
         new DatabaseMigrator(backups, STARTING_VERSION).migrate(flyway("latest"));
@@ -133,7 +143,7 @@ class UpgradeTest {
 
     /**
      * What an installation has after some use, written with the columns of version 0.9.0, which every later
-     * version has as well.
+     * version up to 0.12.0 has as well.
      */
     private void insertAnInstallation(String releasedVersion) throws SQLException {
         execute(

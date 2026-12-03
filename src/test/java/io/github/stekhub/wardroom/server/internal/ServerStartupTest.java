@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.stekhub.wardroom.WardroomApplication;
 import io.github.stekhub.wardroom.nntp.NntpTlsMode;
+import io.github.stekhub.wardroom.platform.KeyProtector;
 import io.github.stekhub.wardroom.platform.SecretCipher;
 import io.github.stekhub.wardroom.platform.SecretKeyException;
+import io.github.stekhub.wardroom.platform.TestKeyProtector;
 import io.github.stekhub.wardroom.server.NntpServers;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -21,9 +23,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 
 /**
  * Starts the application on a data directory to show what happens to the key for the stored NNTP password at start
@@ -158,6 +163,45 @@ class ServerStartupTest {
 
         assertThat(Files.readAllBytes(internalKeyFile)).isEqualTo(leftoverKey);
         assertThat(output).contains("WARN").contains("is no longer used").contains("can be deleted");
+    }
+
+    @Test
+    void theWindowsAppProtectsAnUnprotectedKeyFileAndStillReadsTheStoredPassword(CapturedOutput output)
+            throws IOException {
+        long serverId;
+        try (ConfigurableApplicationContext application = start()) {
+            serverId = storeServerWithPassword(application);
+        }
+        assertThat(internalKeyFile).as("a data folder as it is copied in by hand").exists();
+
+        for (int startOfTheWindowsApp = 1; startOfTheWindowsApp <= 2; startOfTheWindowsApp++) {
+            try (ConfigurableApplicationContext application = startAsWindowsApp()) {
+                assertThat(application.getBean(NntpServers.class).connectionSettings(serverId).orElseThrow()
+                        .password()).isEqualTo(NNTP_PASSWORD);
+                assertThat(storedServer(application).credentialsInvalid()).isFalse();
+            }
+            assertThat(internalKeyFile).as("the unprotected key is deleted").doesNotExist();
+            assertThat(dataDirectory.resolve("credentials.dpapi")).exists();
+        }
+        assertThat(output).contains("is now protected by Windows");
+        assertThat(output.getAll()).doesNotContain(NNTP_PASSWORD);
+    }
+
+    /** The Windows app (ADR 0037), with the protection of Windows replaced, so the test runs on every system. */
+    private ConfigurableApplicationContext startAsWindowsApp() {
+        return new SpringApplicationBuilder(WardroomApplication.class, ProtectionOfTheTest.class).profiles("test")
+                .run("--wardroom.data-dir=" + dataDirectory, "--server.port=0", "--wardroom.windows-app=true",
+                        "--os.name=Windows 11");
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class ProtectionOfTheTest {
+
+        @Bean
+        @Primary
+        KeyProtector testKeyProtector() {
+            return new TestKeyProtector();
+        }
     }
 
     private ConfigurableApplicationContext start(String... furtherArguments) {
