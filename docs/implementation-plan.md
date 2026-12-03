@@ -31,7 +31,7 @@ The order in which the MVP is built, and the status of each step. Each step is o
 | 23 | Classic view | Spec 019; spec 008 | Done |
 | 24 | Choosing the groups of a post | Spec 024; spec 009 | Done |
 | 25 | Release 1.0 | Spec 025; ADR 0004, 0038, 0039, 0040, 0041, 0042, 0043; CONTRIBUTING | Done |
-| 26 | Windows app (after 1.0) | Spec 026; ADR 0036, 0037 | In progress |
+| 26 | Windows app (after 1.0) | Spec 026; ADR 0036, 0037 | In review |
 | 27 | Installable web app (after 1.0) | Spec 017 | Not started |
 | 28 | Notifications (after 1.0) | Spec 018 | Not started |
 | 29 | Bookmarks (after 1.0) | Spec 020; ADR to be written | Not started |
@@ -360,6 +360,8 @@ Decided by the owner on 2026-12-03, after a check of spec 026 against release 1.
 Progress notes, deviations and findings, newest first.
 
 **Step 26, Windows app: the installer (2026-12-03)**
+
+Decided by the owner on 2026-12-04, after the test of the last MSI: the pull request of this step sets the version to `1.1.0`, and its merge commit is tagged `v1.1.0`. The owner's tests of the MSI passed: installer pages, icons, "Start with Windows", the update from 1.1.0 to 1.1.1, and no offer to translate. `UpgradeTest` gets the line of 1.1.0 with the next development version, as 1.0.0 got its line: it upgrades to the version that is built, and 1.1.0 is that version now.
 
 Built in the second part (tasks 4 and 5 of spec 026):
 
