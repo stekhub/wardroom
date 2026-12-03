@@ -138,7 +138,7 @@
       build script names the folder they are in.
     -->
     <WixVariable Id="WixUIDialogBmp" Value="$(env.WARDROOM_INSTALLER_FOLDER)\dialog.bmp"/>
-    <WixVariable Id="WixUIBannerBmp" Value="$(env.WARDROOM_INSTALLER_FOLDER)anner.bmp"/>
+    <WixVariable Id="WixUIBannerBmp" Value="$(env.WARDROOM_INSTALLER_FOLDER)\banner.bmp"/>
 
     <UIRef Id="JpUI"/>
 
