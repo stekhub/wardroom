@@ -75,6 +75,8 @@ foreach ($option in $javaOptions) {
 }
 if ($Type -eq 'msi') {
     $arguments += @(
+        # Shows what the installer toolset says; without it, a failure has no reason.
+        '--verbose',
         '--resource-dir', (Join-Path $PSScriptRoot 'installer'),
         '--about-url', 'https://github.com/stekhub/wardroom',
         # For the current user, without an administrator prompt, below %LOCALAPPDATA%.
