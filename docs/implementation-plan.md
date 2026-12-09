@@ -4,40 +4,46 @@ The order in which the MVP is built, and the status of each step. Each step is o
 
 ## Status
 
-| # | Step | Specs and ADRs | Status |
-|---|---|---|---|
-| 1 | Project skeleton | ADR 0002, 0003, 0004, 0007, 0008, 0009, 0024, 0027, 0028, 0029, 0030 | Done |
-| 2 | NNTP foundation | ADR 0005, 0006, 0016, 0026; open question 1 | Done |
-| 3 | Authentication and application shell | Spec 001; UI concept | Done |
-| 4 | Server configuration and first-run wizard | Spec 002; ADR 0025; UI concept | Done |
-| 5 | Newsgroup discovery | Spec 003; group icons | Done |
-| 6 | Subscriptions | Spec 004 | Done |
-| 7 | Synchronization core | Spec 005 | Done |
-| 8 | Load older, load more, jump to date | Spec 005; ADR 0021, 0022 | Done |
-| 9 | Threading | Spec 006 | Done |
-| 10 | Article reading | Spec 007 | Done |
-| 11 | Discussion view | Spec 008 | Done |
-| 12 | Ignoring | Spec 010 | Done |
-| 13 | Posting | Spec 009 | Done |
-| 14 | Cache size limit | ADR 0023, 0034; spec 005 | Done |
-| 15 | Activity of a group | Spec 003 | Done |
-| 16 | Polish and documentation | UI concept; spec 001, 002; ADR 0032 | Done |
-| 17 | Release pipeline | ADR 0009, 0024 | Done |
-| 18 | Security improvements | Spec 011, 012; ADR 0035 | Done |
-| 19 | Dark theme | Spec 013; UI concept | Done |
-| 20 | Next unread, mark as unread and keyboard shortcuts | Spec 014 | Done |
-| 21 | Accessibility and mobile fixes | Spec 015, 022, 023; UI concept | Done |
-| 22 | Full-text search | Spec 016 | Done |
-| 23 | Classic view | Spec 019; spec 008 | Done |
-| 24 | Choosing the groups of a post | Spec 024; spec 009 | Done |
-| 25 | Release 1.0 | Spec 025; ADR 0004, 0038, 0039, 0040, 0041, 0042, 0043; CONTRIBUTING | Done |
-| 26 | Windows app (after 1.0) | Spec 026; ADR 0036, 0037 | In review |
-| 27 | Installable web app (after 1.0) | Spec 017 | Not started |
-| 28 | Notifications (after 1.0) | Spec 018 | Not started |
-| 29 | Bookmarks (after 1.0) | Spec 020; ADR to be written | Not started |
-| 30 | Newest articles (after 1.0) | Spec 021 | Not started |
+| # | Step | Specs and ADRs | Status | Release |
+|---|---|---|---|---|
+| 1 | Project skeleton | ADR 0002, 0003, 0004, 0007, 0008, 0009, 0024, 0027, 0028, 0029, 0030 | Done | 0.9.0 |
+| 2 | NNTP foundation | ADR 0005, 0006, 0016, 0026; open question 1 | Done | 0.9.0 |
+| 3 | Authentication and application shell | Spec 001; UI concept | Done | 0.9.0 |
+| 4 | Server configuration and first-run wizard | Spec 002; ADR 0025; UI concept | Done | 0.9.0 |
+| 5 | Newsgroup discovery | Spec 003; group icons | Done | 0.9.0 |
+| 6 | Subscriptions | Spec 004 | Done | 0.9.0 |
+| 7 | Synchronization core | Spec 005 | Done | 0.9.0 |
+| 8 | Load older, load more, jump to date | Spec 005; ADR 0021, 0022 | Done | 0.9.0 |
+| 9 | Threading | Spec 006 | Done | 0.9.0 |
+| 10 | Article reading | Spec 007 | Done | 0.9.0 |
+| 11 | Discussion view | Spec 008 | Done | 0.9.0 |
+| 12 | Ignoring | Spec 010 | Done | 0.9.0 |
+| 13 | Posting | Spec 009 | Done | 0.9.0 |
+| 14 | Cache size limit | ADR 0023, 0034; spec 005 | Done | 0.9.0 |
+| 15 | Activity of a group | Spec 003 | Done | 0.9.0 |
+| 16 | Polish and documentation | UI concept; spec 001, 002; ADR 0032 | Done | 0.9.0 |
+| 17 | Release pipeline | ADR 0009, 0024 | Done | 0.9.0 |
+| 18 | Security improvements | Spec 011, 012; ADR 0035 | Done | 0.10.0 |
+| 19 | Dark theme | Spec 013; UI concept | Done | 0.10.0 |
+| 20 | Next unread, mark as unread and keyboard shortcuts | Spec 014 | Done | 0.10.0 |
+| 21 | Accessibility and mobile fixes | Spec 015, 022, 023; UI concept | Done | 0.10.0 |
+| 22 | Full-text search | Spec 016 | Done | 0.11.0 |
+| 23 | Classic view | Spec 019; spec 008 | Done | 0.11.0 |
+| 24 | Choosing the groups of a post | Spec 024; spec 009 | Done | 0.12.0 |
+| 25 | Release 1.0 | Spec 025; ADR 0004, 0038, 0039, 0040, 0041, 0042, 0043; CONTRIBUTING | Done | 1.0.0 |
+| 26 | Windows app (after 1.0) | Spec 026; ADR 0036, 0037 | Done | 1.1.0 |
+| 27 | Installable web app (after 1.0) | Spec 017 | Not started | planned for 1.2.0 |
+| 28 | Newest articles (after 1.0) | Spec 021 | Not started | planned for 1.2.0 |
+| 29 | Bookmarks (after 1.0) | Spec 020; ADR to be written | Not started | planned for 1.2.0 |
+| 30 | Saved drafts (after 1.0) | Spec to be written; spec 009 | Not started | planned for 1.2.0 |
+| 31 | Importing subscriptions (after 1.0) | Spec to be written; spec 004 | Not started | planned for 1.2.0 |
+| 32 | Text of HTML-only messages (after 1.0) | Spec to be written; ADR to be written; ADR 0014 | Not started | planned for 1.2.0 |
+| 33 | Fetching the text of new articles (after 1.0) | Spec to be written; ADR to be written; ADR 0013, 0023 | Not started | planned for 1.3.0 |
+| 34 | Notifications (after 1.0) | Spec 018 | Not started | planned for 1.3.0 |
+| 35 | Rules and scores (after 1.0) | Spec to be written; ADR to be written; spec 010, 022, 023 | Not started | planned for 1.3.0 |
+| 36 | Cancelling and superseding own posts (after 1.0) | Spec to be written; spec 009 | Not started | planned for 1.4.0 |
 
-Status values: `Not started`, `In progress`, `In review`, `Done`.
+Status values: `Not started`, `In progress`, `In review`, `Done`. "Release" is the version a step was first released in, or the one it is planned for.
 
 Wardroom can first be used for reading after step 11.
 
@@ -179,7 +185,7 @@ The first step after the release of 0.9.0, decided by the owner on 2026-11-23. T
 
 ### 19 to 25. On the way to 1.0
 
-Decided by the owner on 2026-11-23. Version 1.0 is kept to the core done well: reading, writing and finding, secure and polished. Larger optional features follow after 1.0 (steps 26 to 30). The order matters: each step builds on the ones before. The specs were written from the decisions below on 2026-11-23; the owner accepts each one, or changes it, before its step.
+Decided by the owner on 2026-11-23. Version 1.0 is kept to the core done well: reading, writing and finding, secure and polished. Larger optional features follow after 1.0 (steps 26 and later). The order matters: each step builds on the ones before. The specs were written from the decisions below on 2026-11-23; the owner accepts each one, or changes it, before its step.
 
 Changed by the owner on 2026-11-24, after a comparison with what long-time readers of newsgroups expect: the classic view moved before 1.0 (step 23), more keyboard shortcuts were added to step 20, ignored subject words to step 21, a notice on what the search covers to step 22, and choosing the groups of a post became step 24. Several servers and importing subscriptions from another reader stay [deferred](open-questions.md#deferred-beyond-the-mvp).
 
@@ -258,15 +264,38 @@ Changed by the owner on 2026-11-24, after a comparison with what long-time reade
   - The hint is quiet: a mark on "Settings" in the sidebar and a line in the settings, "Wardroom 1.1.0 is available", with a link to the release notes. No dialog and no toast. It is shown only after login.
   - Wardroom never updates itself; it only tells the owner. The user guide explains the update.
   - A setting turns the check off; it is on by default. The user guide says what the check sends: one request with the address of the server and the version of Wardroom, nothing else.
-  - Open to a veto: "Dismiss" hides the hint until the next version; a failed check is logged once and tried again the next day, without a message in the browser; once notifications exist (step 28), a new version can also be sent there.
+  - Open to a veto: "Dismiss" hides the hint until the next version; a failed check is logged once and tried again the next day, without a message in the browser; once notifications exist (step 34), a new version can also be sent there.
 - Before the release, the read state moves to the article location, a first synchronization arrives read and the unread counts of the sidebar stop at 500 ([ADR 0038](architecture/decisions/0038-read-state-on-the-article-location.md), [ADR 0039](architecture/decisions/0039-first-synchronization-arrives-read.md), [ADR 0040](architecture/decisions/0040-unread-counts-stop-at-500.md)). Decided by the owner on 2026-12-01, after a measurement with large generated databases. It is done before 1.0, so the version that people update from already has this schema.
 - Also before the release, the cached content of an article moves to its own table ([ADR 0041](architecture/decisions/0041-article-content-in-its-own-table.md)). Approved by the owner on 2026-12-02, after a review of the schema and a measurement.
 - Also before the release, the threads of a group are stored for the thread list ([ADR 0042](architecture/decisions/0042-stored-threads-of-a-group.md)). Approved by the owner on 2026-12-02.
 - Then version 1.0.0 is released as described in `CONTRIBUTING.md`.
 
-### 26 to 30. After 1.0
+### 26 to 36. After 1.0
 
-Decided by the owner on 2026-11-23, and moved behind 1.0 to keep it small. The order is a starting point and is adjusted to what people ask for after 1.0. Steps 26 to 30 have proposed specs; they are checked again before each step, because the steps before may change them.
+Decided by the owner on 2026-11-23, and moved behind 1.0 to keep it small. The order is a starting point and is adjusted to what people ask for after 1.0. The steps that had a proposed spec then (now 27, 28, 29 and 34) are checked again before each step, because the steps before may change them.
+
+Changed several times by the owner between 2026-12-08 and 2026-12-10, after release 1.1.0: six steps were added, and the steps were spread over three releases. Until then all of them were meant for 1.2.0; that would have taken months, while nobody had asked for anything yet. On 2026-12-10 the owner had the steps numbered in the order they are built, so the steps after 26 have new numbers; the specs that name their step were changed with them. The split and the order inside a release were proposed by the AI assistant and accepted by the owner on 2026-12-10 as "as you see fit", so they stay open to a veto.
+
+**Release 1.2.0: what makes Wardroom pleasant for somebody who tries it.** Small steps that depend on no other, in this order:
+
+- **27, Installable web app:** the smallest, and it helps everyone who uses Wardroom on a phone.
+- **28, Newest articles:** it changes the start page, so it comes before more pages are built on top of it.
+- **29, Bookmarks:** it needs a new ADR, for the exception to the cleanup of the cache.
+- **30, Saved drafts.**
+- **31, Importing subscriptions:** it matters on the first day of somebody who comes from another newsreader.
+- **32, Text of HTML-only messages:** every article that shows only a notice looks like a failure of Wardroom.
+
+**Release 1.3.0: for experienced readers.**
+
+- **33, Fetching the text of new articles,** first: without it the search finds words only in articles that were opened, which looks like a broken search to somebody who is used to a newsreader that downloads every text.
+- **34, Notifications,** then **35, Rules and scores:** both need "watching" a thread, so they are built one after the other. Step 35 is the largest step of the plan.
+
+**Release 1.4.0 and later.**
+
+- **36, Cancelling and superseding own posts:** the least used of these steps, and the question of the lock needs care.
+- Proposed by the AI assistant, not decided: several servers as the main feature of a release after that. Somebody who reads from two servers cannot move to Wardroom at all. It stays on the [deferred list](open-questions.md#deferred-beyond-the-mvp) until the owner decides.
+
+A package for macOS and Linux was looked at on 2026-12-09 and deferred. Before each step, its spec is checked and set from "Proposed" to "Accepted" with the owner's decisions, including the details the AI assistant added on 2026-11-23; a step without a spec gets one first.
 
 ### 26. Windows app
 
@@ -317,16 +346,12 @@ Decided by the owner on 2026-12-03, after a check of spec 026 against release 1.
 - Wardroom can be added to the home screen of a phone and opens there like an app, with its own name and icon: a web app manifest, icons and the tags in the page header. No service worker and no offline use.
 - Moved after 1.0 by the owner on 2026-11-23. It is small and depends on no other step, so its place can change.
 
-### 28. Notifications
+### 28. Newest articles
 
-[Spec 018](specs/018-notifications/spec.md), proposed on 2026-11-23 and waiting for the owner.
+[Spec 021](specs/021-newest-articles/spec.md), proposed on 2026-11-23 and waiting for the owner.
 
-- A bell on threads and on groups turns notifications on. A thread the owner posts in gets the bell on its own, so replies to own articles are notified.
-- A thread with the bell: a notification when a synchronization finds a new reply in it, so within the synchronization interval (15 minutes by default).
-- A group with the bell: once a day, one summary with the number of new articles per group with the bell. At 20:00 in the time zone of the container by default; the time is a setting.
-- Notifications are sent to one or more notification URLs set in the settings, each with a test button. The URLs follow the common format of the Shoutrrr library, so a URL written for another self-hosted application works here too. Wardroom implements the format itself and starts with `ntfy://` and `generic://` (a plain HTTP request to any webhook); further services on demand. No browser push.
-- A notification URL can contain a token, so it is stored encrypted like the NNTP password and never logged.
-- The user guide names ntfy as an example service. The owner asked for this exception to the rule that the docs name no other applications.
+- One page with the newest articles of all subscribed groups, as single articles that open their thread. Read and unread articles are shown, unread ones marked; ignored ones are left out.
+- The page is the start page after login.
 
 ### 29. Bookmarks
 
@@ -337,12 +362,110 @@ Decided by the owner on 2026-12-03, after a check of spec 026 against release 1.
 - A bookmarked article is kept when the cache is cleaned.
 - Unsubscribing removes the bookmarks of the group with its articles; the confirmation says so.
 
-### 30. Newest articles
+### 30. Saved drafts
 
-[Spec 021](specs/021-newest-articles/spec.md), proposed on 2026-11-23 and waiting for the owner.
+Decided by the owner on 2026-12-09. The spec is written before the step starts; the points below are the direction, proposed by the AI assistant and open to a veto in the spec.
 
-- One page with the newest articles of all subscribed groups, as single articles that open their thread. Read and unread articles are shown, unread ones marked; ignored ones are left out.
-- The page is the start page after login.
+- Today a draft is lost when its page is left; the editor only asks "Discard draft?" ([spec 009](specs/009-article-posting/spec.md)).
+- A draft of a new discussion or of a reply is saved while it is written, and is there again when the editor is opened, also in another browser.
+- A place lists the drafts, to continue or to discard them. Sending a post removes its draft.
+- The text of a draft is the owner's own and is never logged, as the text of an article.
+
+### 31. Importing subscriptions
+
+Decided by the owner on 2026-12-09; it was deferred on 2026-11-24. The spec is written before the step starts; the points below are the direction, proposed by the AI assistant and open to a veto in the spec.
+
+- The owner brings the list of subscribed groups from another newsreader, as a `.newsrc` file or as a plain list of group names, without read state.
+- Wardroom shows which groups it found on the server and which it did not, and subscribes after a confirmation. Each group then gets its first synchronization as a group subscribed by hand does.
+
+### 32. Text of HTML-only messages
+
+Decided by the owner on 2026-12-10, for release 1.2.0; it was on the deferred list. The spec and an ADR are written before the step starts; the points below are the direction that was written down there.
+
+- An article without a plain-text part shows only the notice "HTML message, not displayed" today ([ADR 0014](architecture/decisions/0014-plain-text-article-display.md)).
+- The step shows the text taken out of the HTML: tags removed, paragraphs and line breaks kept, the targets of links written out. It is drawn as escaped text like every other article, with a notice that it was converted.
+- The HTML itself is never displayed, also not after a confirmation.
+- It changes ADR 0014, so it needs a new ADR.
+
+### 33. Fetching the text of new articles
+
+Decided by the owner on 2026-12-10, for release 1.3.0. The spec and an ADR are written before the step starts; the points below are the direction, proposed by the AI assistant and open to a veto in the spec.
+
+**What it is for**
+
+- The text of an article is fetched when the article is opened ([ADR 0013](architecture/decisions/0013-synchronization-and-caching.md)). So the search finds words in the text only of articles that were opened ([spec 016](specs/016-full-text-search/spec.md)), a card has an excerpt only then, and nothing can be read while the server cannot be reached.
+- Somebody who comes from a newsreader that downloads every text searches a group, finds almost nothing, and takes the search for broken.
+
+**Direction**
+
+- A switch for each subscribed group: "Also fetch the text of new articles". After each synchronization, Wardroom fetches the text of the articles that arrived, in the background.
+- Only articles that arrive from then on. The text of the articles of many years is the deferred "archive download", which is a larger thing.
+- Reading comes first: the background work never takes a connection that an opened article waits for.
+- The texts count toward the cache size limit, and the cleanup removes the oldest as today ([ADR 0023](architecture/decisions/0023-cache-size-limit.md)). The limits for the size of one article stay ([spec 007](specs/007-article-reading/spec.md)).
+- Articles the owner ignores are not fetched.
+- To be decided in the spec: whether the switch is on for a newly subscribed group, and whether a first synchronization fetches the text of the articles it stores.
+- It changes the rule of ADR 0013 that content is fetched only when an article is opened, so it needs a new ADR.
+
+### 34. Notifications
+
+[Spec 018](specs/018-notifications/spec.md), proposed on 2026-11-23 and waiting for the owner.
+
+- A bell on threads and on groups turns notifications on. A thread the owner posts in gets the bell on its own, so replies to own articles are notified.
+- A thread with the bell: a notification when a synchronization finds a new reply in it, so within the synchronization interval (15 minutes by default).
+- A group with the bell: once a day, one summary with the number of new articles per group with the bell. At 20:00 in the time zone of the container by default; the time is a setting.
+- Notifications are sent to one or more notification URLs set in the settings, each with a test button. The URLs follow the common format of the Shoutrrr library, so a URL written for another self-hosted application works here too. Wardroom implements the format itself and starts with `ntfy://` and `generic://` (a plain HTTP request to any webhook); further services on demand. No browser push.
+- A notification URL can contain a token, so it is stored encrypted like the NNTP password and never logged.
+- The user guide names ntfy as an example service. The owner asked for this exception to the rule that the docs name no other applications.
+
+### 35. Rules and scores
+
+Decided by the owner on 2026-12-09, after a comparison with what experienced readers of newsgroups use elsewhere. The spec and an ADR are written before the step starts; the points below are the direction. Proposed by the AI assistant and accepted by the owner as a direction; the details stay open to a veto in the spec.
+
+**What it is for**
+
+- Ignoring hides or shows, and nothing between. Experienced readers also want the opposite of ignoring, levels between the two, people who are never hidden, patterns, rules for one group, and rules that end by themselves.
+- Ignoring is not taken away. "Ignore author" and "Ignore thread" stay where they are and work as today. An ignore rule becomes one kind of rule, and the settings section "Ignored" becomes "Rules".
+
+**First part: watching and better rules**
+
+- "Watch thread" and "Watch author": a watched thread is highlighted in the list and can be shown first. Watching and the bell of step 34 are one thing, not two.
+- Replies to the owner's own articles are highlighted without a rule.
+- A rule can end after a time. A rule for a thread ends by default some time after the last article of the thread.
+- A rule for an author can be for one group, as a rule for a word in subjects can be today.
+- Ignoring a part of a thread: one article and its replies.
+
+**Second part: scores**
+
+- Every rule changes a score. Four presets, so nobody has to think in numbers: Ignore (-9999), Lower (-100), Raise (+100) and Watch (+9999); a number of one's own is possible. The scores of all rules that match are added, and 9999 in either direction is final.
+- Conditions: the author or the subject contains a text, equals it or matches a regular expression; the thread; the number of lines and bytes; a reply to the owner; posted to more than a number of groups. Several conditions in one rule must all match.
+- A rule is for all groups, for one group, or for the groups that match a name with `*`.
+- Two thresholds in the settings: threads below the first are hidden, threads above the second are highlighted. The thread list can be sorted by score.
+- A filter of the thread list, added by the owner on 2026-12-09: all threads, only threads with unread articles, only watched threads, or only threads the owner posted in.
+- "Showing only chosen authors", which was on the deferred list, needs no feature of its own: one rule lowers everything in a group, and one rule per trusted author raises it.
+- The score is stored with the article: computed when the article is stored, and again in the background after a rule changed, as the author key and the subject words are. A regular expression cannot be applied while a list of millions of articles is read. This changes the rule that nothing of the ignore rules is stored ([ADR 0042](architecture/decisions/0042-stored-threads-of-a-group.md)), so it needs a new ADR.
+- The existing ignore rules become rules with the preset Ignore, by a migration. A rule stays a filter: it deletes nothing and marks nothing read ([spec 010](specs/010-ignoring/spec.md)).
+
+**Counting the groups of an article**
+
+- The overview of a server can have an eighth field, `Xref`, with every group the article is filed in on that server. Wardroom gets it today and does not keep it. The step stores the number of groups with the article; no further command to the server is needed.
+- The field is optional (RFC 3977), and the server names it in its answer to `LIST OVERVIEW.FMT`. Without it the number is unknown, an unknown number matches no rule, and the settings say that the server does not report it.
+- The number is what the server carries, not what the author wrote. Articles stored before this step have no number; for those with cached text it can be filled in from the stored headers.
+- Not checked: whether a given server sends the field. Asking for the `Newsgroups` header with a command of its own is left out; it costs a request for every batch.
+
+**Not part of the step**
+
+- Reading and writing a score file of other newsreaders. It comes on demand; the docs would have to name the format, which needs an exception by the owner to the rule that the docs name no other applications.
+- Scores that are learned from what the owner reads, and scores that fade with time: it gets hard to see why a thread is gone.
+- A language with "and", "or" and "not" for conditions: added scores cover the case of people who are never hidden more simply.
+- Rules that delete, mark as read or download.
+
+### 36. Cancelling and superseding own posts
+
+Decided by the owner on 2026-12-09. The spec is written before the step starts; the points below are the direction, proposed by the AI assistant and open to a veto in the spec.
+
+- The owner takes back an article posted with Wardroom, or replaces it with a corrected one. Both are requests to the servers that carry the article: a server can ignore them, and somebody who has read the article keeps it. The page says so before it sends.
+- To be decided in the spec: whether Wardroom adds a lock to every post from this step on, so that servers which ask for a proof accept the request only from the owner (RFC 8315). Articles posted before would have no lock.
+- Only articles posted with Wardroom, which it knows by `posted_from_newsgroup_id` and by their `Message-ID`.
 
 ## Working on a step
 
@@ -358,6 +481,13 @@ Decided by the owner on 2026-12-03, after a check of spec 026 against release 1.
 ## Notes
 
 Progress notes, deviations and findings, newest first.
+
+**After release 1.1.0 (2026-12-08)**
+
+- Release 1.1.0 has the Windows app of step 26. Its MSI is attached to the release, and step 26 is done.
+- The package `stekhub.Wardroom` was submitted to winget on 2026-12-04 with `wingetcreate new`. Microsoft's automatic checks passed; it waits for a moderator. Open when it is merged: install it with `winget install stekhub.Wardroom` and check that Windows shows no SmartScreen warning. The warning appeared at the test with a local manifest, because winget trusts a download only from a trusted source.
+- Open for the owner before the next release: the secret `WINGET_TOKEN` (`CONTRIBUTING.md`). Without it the release skips the winget job with a warning, and the new version has to be offered by hand.
+- The next development version is `1.2.0-SNAPSHOT`. `UpgradeTest` has the line of 1.1.0.
 
 **Step 26, Windows app: the installer (2026-12-03)**
 
