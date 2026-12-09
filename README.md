@@ -95,6 +95,8 @@ On Windows 11, Wardroom also runs as an app, without Docker. It opens in a windo
 winget install stekhub.Wardroom
 ```
 
+The short form `winget install wardroom` also works.
+
 Or download `Wardroom-….msi` from the [latest release](https://github.com/stekhub/wardroom/releases/latest) and open it. The installer needs no administrator rights. Then open Wardroom from the Start menu; the same wizard asks for your account and your NNTP server.
 
 The user guide has more: [Wardroom on Windows](docs/user-guide.md#wardroom-on-windows).

@@ -27,7 +27,7 @@ import org.junit.jupiter.params.provider.CsvSource;
  */
 class UpgradeTest {
 
-    private static final String STARTING_VERSION = "1.1.0";
+    private static final String STARTING_VERSION = "1.2.0";
 
     /** The last schema that has every column {@link #insertAnInstallation} writes; ADR 0038 and 0041 moved some. */
     private static final int LAST_SCHEMA_WITH_THE_FIRST_COLUMNS = 20;
@@ -50,7 +50,8 @@ class UpgradeTest {
         "0.10.0, 18",
         "0.11.0, 20",
         "0.12.0, 20",
-        "1.0.0,  23"})
+        "1.0.0,  23",
+        "1.1.0,  23"})
     void anInstallationOfAReleasedVersionKeepsItsDataInTheUpgrade(String releasedVersion, String schemaVersion)
             throws SQLException, IOException {
         // The data is written with the columns of version 0.9.0. A later schema that no longer has them, as the one
