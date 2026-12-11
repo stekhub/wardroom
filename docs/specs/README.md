@@ -28,7 +28,7 @@ The order in which the specifications are implemented is in the [implementation 
 | [014](014-next-unread-and-mark-as-unread/spec.md) | Next unread, mark as unread and keyboard shortcuts | Accepted |
 | [015](015-accessibility-and-mobile-fixes/spec.md) | Accessibility and mobile fixes | Accepted |
 | [016](016-full-text-search/spec.md) | Full-text search | Accepted |
-| [017](017-installable-web-app/spec.md) | Installable web app | Proposed |
+| [017](017-installable-web-app/spec.md) | Installable web app | Accepted |
 | [018](018-notifications/spec.md) | Notifications | Proposed |
 | [019](019-classic-view/spec.md) | Classic view | Accepted |
 | [020](020-bookmarks/spec.md) | Bookmarks | Proposed |

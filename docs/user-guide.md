@@ -8,7 +8,7 @@ This guide covers running Wardroom after the installation. For the installation 
 - [Wardroom on Windows](#wardroom-on-windows)
 - [Backups and updates](#backups-and-updates)
 - [Troubleshooting](#troubleshooting)
-- [Classic view](#classic-view), [Finding groups](#finding-groups), [Searching](#searching), [Posting to several groups](#posting-to-several-groups), [Ignoring](#ignoring), [On a phone and with a screen reader](#on-a-phone-and-with-a-screen-reader)
+- [Classic view](#classic-view), [Finding groups](#finding-groups), [Searching](#searching), [Posting to several groups](#posting-to-several-groups), [Ignoring](#ignoring), [On a phone and with a screen reader](#on-a-phone-and-with-a-screen-reader), [Wardroom as an app on a phone](#wardroom-as-an-app-on-a-phone)
 - [Advanced: keeping the encryption key outside the data directory](#advanced-keeping-the-encryption-key-outside-the-data-directory)
 - [Building from source](#building-from-source)
 
@@ -115,6 +115,21 @@ About words in subjects:
 - The first Tab on every page reaches "Skip to content", which jumps past the sidebar.
 - A screen reader announces the heading of a page when you open it, the level of each reply in a discussion, and the start and the end of a synchronization.
 - Some screen readers use single keys themselves. If Wardroom's keys get in the way, turn them off in the settings, section "Preferences".
+
+## Wardroom as an app on a phone
+
+You can put Wardroom on the home screen of a phone. It then opens like an app: with its own icon, and without the address bar of the browser.
+
+- Open Wardroom in the browser of the phone. In the menu of the browser, or in its menu for sharing, choose "Add to Home Screen" or "Install app". The name differs between browsers.
+- It works on a computer too, in browsers that install web apps.
+- It is the same Wardroom as in the browser. It needs the connection to your Wardroom and does not work offline.
+- A link in an article opens in the browser, not in the app.
+- The bar at the top of the phone takes the color of the theme you chose.
+
+Two things to know:
+
+- **Some browsers offer to install an app only over HTTPS.** If the entry is missing, check that you open Wardroom with an address that starts with `https://`. A bookmark on the home screen works without it, but opens with the address bar.
+- **On an iPhone, the app has its own login.** It does not share it with the browser, so you log in once more in the app.
 
 ## Login and security
 

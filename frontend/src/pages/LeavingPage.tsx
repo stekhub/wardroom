@@ -29,7 +29,7 @@ export function LeavingPage() {
     <main
       id={MAIN_CONTENT_ID}
       tabIndex={-1}
-      className="flex min-h-svh items-center justify-center bg-muted/40 p-6 outline-none"
+      className="flex min-h-page items-center justify-center bg-muted/40 p-6 outline-none"
     >
       <SkipLink />
       <div className="w-full max-w-lg space-y-4 rounded-xl border border-border bg-background p-6 shadow-sm">
