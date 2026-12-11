@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.stekhub.wardroom.IntegrationTest;
 import io.github.stekhub.wardroom.platform.web.FrontendConfiguration.FrontendResourceResolver;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -32,7 +34,7 @@ class FrontendAndHealthTest {
         assertThat(mvc.get().uri("/actuator/info")).hasStatus(HttpStatus.NOT_FOUND);
     }
 
-    /** These two tests need the built frontend, which the Maven build provides before the tests run. */
+    /** These tests and the ones of the installable app need the built frontend, which the Maven build provides before the tests run. */
     @Test
     void rootServesTheFrontend() {
         assertThat(mvc.get().uri("/index.html"))
@@ -49,6 +51,26 @@ class FrontendAndHealthTest {
                 .hasContentTypeCompatibleWith(MediaType.TEXT_HTML)
                 .bodyText()
                 .contains("<div id=\"root\">");
+    }
+
+    /** The system reads the manifest and the icons before the login, so they need no session (spec 017). */
+    @Test
+    void manifestOfTheInstallableAppIsServedWithoutASession() {
+        assertThat(mvc.get().uri("/manifest.webmanifest"))
+                .hasStatusOk()
+                .hasContentTypeCompatibleWith(WebAppManifestController.MANIFEST_MEDIA_TYPE)
+                .hasHeader("Cache-Control", "no-cache")
+                .bodyJson()
+                .extractingPath("$.icons[*].src")
+                .asArray()
+                .containsExactly("/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png",
+        "/icons/apple-touch-icon.png"})
+    void iconsOfTheInstallableAppAreServedWithoutASession(String icon) {
+        assertThat(mvc.get().uri(icon)).hasStatusOk().hasContentTypeCompatibleWith(MediaType.IMAGE_PNG);
     }
 
     @Test

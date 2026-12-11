@@ -12,7 +12,7 @@ export function EntryPage({ children, wide = false }: { children: ReactNode; wid
     <main
       id={MAIN_CONTENT_ID}
       tabIndex={-1}
-      className="flex min-h-svh flex-col items-center justify-center gap-8 bg-muted/40 p-6 outline-none"
+      className="flex min-h-page flex-col items-center justify-center gap-8 bg-muted/40 p-6 outline-none"
     >
       <SkipLink />
       {/* 4.4rem keeps the lettering at the size it has in a 3rem high image of the original logo file. */}

@@ -11,6 +11,12 @@ export const THEME_STORAGE_KEY = 'wardroom.theme'
 
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
+/**
+ * The background of each theme, for the bar of a phone (spec 017). `index.html`, `public/theme.js`
+ * and the manifest name the same colors.
+ */
+export const THEME_COLORS: Record<Theme, string> = { light: '#ffffff', dark: '#121212' }
+
 interface ThemeState {
   choice: ThemeChoice
   theme: Theme
@@ -70,6 +76,9 @@ function apply() {
   const theme: Theme =
     state.choice === 'system' ? (systemSetting?.matches === true ? 'dark' : 'light') : state.choice
   document.documentElement.classList.toggle('dark', theme === 'dark')
+  for (const bar of document.querySelectorAll('meta[name="theme-color"]')) {
+    bar.setAttribute('content', THEME_COLORS[theme])
+  }
   state = { ...state, theme }
   for (const listener of listeners) {
     listener()

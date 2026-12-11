@@ -32,7 +32,7 @@ The order in which the MVP is built, and the status of each step. Each step is o
 | 24 | Choosing the groups of a post | Spec 024; spec 009 | Done | 0.12.0 |
 | 25 | Release 1.0 | Spec 025; ADR 0004, 0038, 0039, 0040, 0041, 0042, 0043; CONTRIBUTING | Done | 1.0.0 |
 | 26 | Windows app (after 1.0) | Spec 026; ADR 0036, 0037 | Done | 1.1.0 |
-| 27 | Installable web app (after 1.0) | Spec 017 | Not started | planned for 1.2.0 |
+| 27 | Installable web app (after 1.0) | Spec 017 | In review | planned for 1.2.0 |
 | 28 | Newest articles (after 1.0) | Spec 021 | Not started | planned for 1.2.0 |
 | 29 | Bookmarks (after 1.0) | Spec 020; ADR to be written | Not started | planned for 1.2.0 |
 | 30 | Saved drafts (after 1.0) | Spec to be written; spec 009 | Not started | planned for 1.2.0 |
@@ -341,7 +341,7 @@ Decided by the owner on 2026-12-03, after a check of spec 026 against release 1.
 
 ### 27. Installable web app
 
-[Spec 017](specs/017-installable-web-app/spec.md), proposed on 2026-11-23 and waiting for the owner.
+[Spec 017](specs/017-installable-web-app/spec.md), proposed on 2026-11-23 and accepted on 2026-12-10.
 
 - Wardroom can be added to the home screen of a phone and opens there like an app, with its own name and icon: a web app manifest, icons and the tags in the page header. No service worker and no offline use.
 - Moved after 1.0 by the owner on 2026-11-23. It is small and depends on no other step, so its place can change.
@@ -481,6 +481,21 @@ Decided by the owner on 2026-12-09. The spec is written before the step starts; 
 ## Notes
 
 Progress notes, deviations and findings, newest first.
+
+**Step 27, Installable web app (2026-12-10)**
+
+Built as [spec 017](specs/017-installable-web-app/spec.md) says: the manifest, four icons made from the logo, the tags in the page header, and the safe areas of a phone in the layout. The user guide has a section "Wardroom as an app on a phone".
+
+Added or found by the AI assistant, open to a veto; the spec has them under "Changes during implementation":
+
+- The color of the bar of a phone follows the theme the owner chose, not only the setting of the operating system.
+- The security configuration needed no change: only `/api` asks for a session.
+- The manifest is answered by a small controller (`WebAppManifestController`), because the web server does not know its media type and sent it as unnamed data.
+- The spec was set to "Accepted" when the owner asked for the step; its four details by the AI assistant were built as written.
+
+Checked by the owner on 2026-12-11, on an Android phone: Wardroom was installed from the build of this branch and works. The owner reviewed the code.
+
+Not checked: an iPhone. A first try on the phone failed because the build was opened with an address that begins with `http://`; a browser installs an app only from a secure address, as the user guide says.
 
 **After release 1.1.0 (2026-12-08)**
 

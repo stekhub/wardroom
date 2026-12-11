@@ -138,6 +138,27 @@
   color-scheme: dark;
 }
 
+/* The parts of the screen a phone covers with its notch, rounded corners or bars (spec 017). */
+:root {
+  --safe-area-top: env(safe-area-inset-top, 0px);
+  --safe-area-right: env(safe-area-inset-right, 0px);
+  --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-area-left: env(safe-area-inset-left, 0px);
+  /* The height of the window without the safe areas above and below, which the body keeps free. */
+  --page-height: calc(100svh - var(--safe-area-top) - var(--safe-area-bottom));
+}
+
+/* The sidebar and the menu of a narrow window are fixed to the window, so the padding of the body
+   does not reach them. They are outside the layers, to come before the utilities of the parts. */
+[data-slot='sidebar-container'][data-side='left'] {
+  left: var(--safe-area-left);
+  padding-top: var(--safe-area-top);
+  padding-bottom: var(--safe-area-bottom);
+}
+[data-slot='sidebar'][data-mobile='true'] {
+  padding: var(--safe-area-top) 0 var(--safe-area-bottom) var(--safe-area-left);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -147,6 +168,11 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* Installed on a phone, the page reaches the edges of the screen (spec 017). The content keeps
+       clear of the notch, the rounded corners and the bar at the bottom. Everywhere else the four
+       values are zero. */
+    padding: var(--safe-area-top) var(--safe-area-right) var(--safe-area-bottom)
+      var(--safe-area-left);
   }
 
   /* A heading that got the focus after a change of page (spec 015) is announced, not outlined. */
@@ -172,6 +198,11 @@
  * A thin scrollbar that is drawn only while the pointer or the focus is in the area, as in the
  * sidebar. It keeps its room all the time, so nothing moves when it appears.
  */
+/* A page that fills the window: as high as the window without the safe areas (spec 017). */
+@utility min-h-page {
+  min-height: var(--page-height);
+}
+
 @utility scrollbar-on-hover {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;

@@ -1,7 +1,7 @@
 # 017. Installable web app
 
-- Status: Proposed
-- Date: 2026-11-23
+- Status: Accepted
+- Date: 2026-11-23, accepted on 2026-12-10
 - Related: [UI concept](../../product/ui-concept.md), [spec 013](../013-dark-theme/spec.md), [spec 015](../015-accessibility-and-mobile-fixes/spec.md)
 
 ## Scope
@@ -14,6 +14,8 @@ Decided by the owner on 2026-11-23:
 
 1. A web app manifest, icons and the tags in the page header.
 2. No service worker and no offline use.
+
+On 2026-12-10 the owner asked for the step to be implemented, with the spec as it was. The details below were built as written and stay open to a veto at the review.
 
 ## Details added by the AI assistant
 
@@ -65,6 +67,18 @@ None.
 - The manifest is served without a session, with its media type, and lists the icons, which exist.
 - The page header contains the manifest link, the iPhone icon and the theme colors.
 - By hand: added to the home screen of an Android phone and an iPhone, it opens without the address bar and with the icon.
+
+## Changes during implementation
+
+2026-12-10, by the AI assistant, open to a veto:
+
+- **The color of the bar follows the theme that is drawn,** not only the setting of the operating system. The page header has one color for a light and one for a dark system, as decided. `theme.js` and the theme code set both to the color of the theme the owner chose in "Preferences" (spec 013), or the bar of a dark Wardroom on a light phone would be white. The colors are the backgrounds of the two themes, `#ffffff` and `#121212`.
+- **The manifest is answered by a small controller,** not as a plain file. The web server does not know the media type of a manifest and sent it as unnamed data; the test of the media type found it. The file itself stays in `frontend/public`. "API contracts" still holds: the address and the media type are the ones named there.
+- **The security configuration needed no change.** It asks for a session only below `/api`; every file of the frontend is served without one already. A test checks it for the manifest and the icons.
+- **The icons are in `/icons/`.** The ones of 192 and 512 pixels are the logo on a white tile with rounded corners, as the icon of the Windows app ([spec 026](../026-windows-app/spec.md)). The maskable one and the one for iPhones have a white background to the edges.
+- **The manifest also has** `id` and `scope` (both `/`), a short name, and white as the background while the app starts.
+- **Safe areas:** the body keeps them free. The pages that fill the window are as high as the window without them, and the sidebar and the menu of a narrow window, which are fixed to the window, keep them free themselves.
+- **The check by hand:** the AI assistant has no phone and checked the manifest, the icons and the header in a browser on a computer. The owner installed Wardroom on an Android phone on 2026-12-11. An iPhone was not checked.
 
 ## Implementation tasks
 
