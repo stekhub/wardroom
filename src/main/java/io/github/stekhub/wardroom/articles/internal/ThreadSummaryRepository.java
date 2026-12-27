@@ -5,6 +5,7 @@ import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE;
 import static io.github.stekhub.wardroom.jooq.Tables.ARTICLE_LOCATION;
 import static io.github.stekhub.wardroom.jooq.Tables.THREAD_SUMMARY;
 
+import io.github.stekhub.wardroom.jooq.tables.Article;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -218,6 +219,20 @@ class ThreadSummaryRepository {
                         located.field("latest_activity", Long.class))
                 .from(located)
                 .where(located.field("position", Integer.class).eq(1));
+    }
+
+    /**
+     * The subject words of the card article of a thread in a group, for a query over articles of several threads.
+     * To look for the card article among the articles would read the whole thread for every row of that query.
+     */
+    static Field<String> cardSubjectWords(Field<Integer> threadRootId, Field<Integer> groupId) {
+        Article cardArticle = ARTICLE.as("card_article");
+        return DSL.field(DSL.select(cardArticle.SUBJECT_WORDS)
+                .from(THREAD_SUMMARY)
+                .crossJoin(cardArticle)
+                .where(THREAD_SUMMARY.NEWSGROUP_ID.eq(groupId))
+                .and(THREAD_SUMMARY.THREAD_ROOT_ID.eq(threadRootId))
+                .and(cardArticle.ID.eq(THREAD_SUMMARY.CARD_ARTICLE_ID)));
     }
 
     private static List<List<Integer>> parts(Collection<? extends Number> values) {

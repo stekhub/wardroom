@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { AuthorIcon } from '@/articles/AuthorIcon'
+import { ArticleCard } from '@/articles/ArticleCard'
+import { articleAddress } from '@/articles/articleAddress'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { cn } from '@/lib/utils'
 import { PageHeader } from '@/pages/PageHeader'
 import { ReadingColumn } from '@/pages/ReadingColumn'
 import { useSubscriptions } from '@/groups/subscriptionState'
@@ -13,8 +13,6 @@ import {
   useSearchedGroupId,
   useSearchResults,
 } from '@/search/searchState'
-import { Time } from '@/threads/Time'
-import { authorName } from '@/threads/times'
 
 /** Results of the placeholder that stands in for the list while it loads. */
 const SKELETON_RESULTS = 3
@@ -145,48 +143,30 @@ function Results({ query, groupId }: { query: string; groupId: number | null }) 
 }
 
 /**
- * One article that was found. The whole card opens its thread at that article. Subject, author,
- * group and excerpt are untrusted and shown as text only. The group is left out when one group was
- * searched, because it is the same on every card.
+ * One article that was found. The group is left out when one group was searched, because it is
+ * the same on every card.
  */
 function ResultCard({ result, showGroup }: { result: SearchResult; showGroup: boolean }) {
   const excerpt = result.excerpt ?? null
   return (
-    <article className="relative rounded-xl border bg-card p-4 transition-shadow duration-150 focus-within:shadow-md hover:shadow-md motion-reduce:transition-none">
-      <h2 className={cn('text-base leading-snug', result.unread ? 'font-bold' : 'font-medium')}>
-        <Link
-          to={`/groups/${String(result.groupId)}/threads/${String(result.threadArticleId)}?article=${String(result.articleId)}`}
-          className="rounded-sm break-words outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
-        >
-          {result.subject ?? '(no subject)'}
-        </Link>
-        {result.unread && <span className="sr-only"> (unread)</span>}
-      </h2>
-      <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground">
-        <AuthorIcon authorKey={result.authorKey ?? null} size="small" />
-        <span className="max-w-64 truncate text-foreground">{authorName(result.author)}</span>
-        <span aria-hidden="true">·</span>
-        {showGroup && (
-          <>
-            <span className="break-all">{result.groupName}</span>
-            <span aria-hidden="true">·</span>
-          </>
-        )}
-        <Time millis={result.date} />
-      </p>
-      {excerpt !== null && (
-        <p className="mt-2 line-clamp-3 text-sm break-words text-muted-foreground">
-          {excerpt.map((part, index) =>
-            part.match ? (
-              <strong key={index} className="font-semibold text-foreground">
-                {part.text}
-              </strong>
-            ) : (
-              <span key={index}>{part.text}</span>
-            ),
-          )}
-        </p>
+    <ArticleCard
+      to={articleAddress(result.groupId, result.threadArticleId, result.articleId)}
+      subject={result.subject}
+      author={result.author}
+      authorKey={result.authorKey}
+      groupName={showGroup ? result.groupName : null}
+      date={result.date}
+      unread={result.unread}
+    >
+      {excerpt?.map((part, index) =>
+        part.match ? (
+          <strong key={index} className="font-semibold text-foreground">
+            {part.text}
+          </strong>
+        ) : (
+          <span key={index}>{part.text}</span>
+        ),
       )}
-    </article>
+    </ArticleCard>
   )
 }

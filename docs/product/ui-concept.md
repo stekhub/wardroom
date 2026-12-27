@@ -8,7 +8,7 @@ The layout and interaction rules shared by all feature specifications. Each spec
 ┌──────────────────────┬───────────────────────────────────────────────┐
 │ Wardroom          ⚙  │  [🔍 [comp.lang.java.programmer ×] Search…  ] │
 │ [🔍 Discover groups] │  comp.lang.java.programmer          ★  ⟳  ✓✓  │
-│ [🔍 Discover groups] │  [Newest] [Latest activity] [Most discussed]  │
+│ [📰 Newest]          │  [Newest] [Latest activity] [Most discussed]  │
 │──────────────────────│ ┌───────────────────────────────────────────┐ │
 │ comp.lang.java…   12 │ │ Subject of the thread                     │ │
 │ de.comp.lang.ja…   3 │ │ Author · 2 h ago · 14 messages · ● 3 new  │ │
@@ -22,7 +22,7 @@ The layout and interaction rules shared by all feature specifications. Each spec
 **Sidebar** (always visible once logged in and a server is configured)
 
 - Header: the logo, small, next to the application name, and a settings button.
-- A "Discover groups" button at the top.
+- The buttons "Discover groups" and "Newest" at the top, in this order ([spec 021](../specs/021-newest-articles/spec.md)).
 - The subscribed groups, alphabetically. Each entry shows the group icon, the group name and its unread count, as "500+" above 500.
 - A group name that does not fit is shortened at its start, where it says the least: the parts before the last one are cut to their first letter, one at a time from the left, until the name fits. `comp.lang.javascript.frameworks` becomes `c.lang.javascript.frameworks`, then `c.l.javascript.frameworks`. The last part is never shortened; a name that still does not fit is cut at its end with an ellipsis. The full name is the tooltip and what a screen reader reads. A wider sidebar shows more of the name again. Only the sidebar shortens names. Two names can look the same when shortened; the icon and the tooltip tell them apart. (Decided by the owner on 2026-12-03; before, a long name was only cut at its end.)
 - Status icons on an entry: synchronization running, last synchronization failed, removed from the server.
@@ -43,6 +43,7 @@ The layout and interaction rules shared by all feature specifications. Each spec
 |---|---|---|
 | Group | `/groups/{id}`, `/groups/{id}?until=2015-01-01` | Header with large group icon, group name, subscribe toggle, refresh, mark all as read, jump to date; sort tabs (newest, latest activity (default), most discussed); thread cards ([spec 008](../specs/008-discussion-view/spec.md)). In the classic view: the list of the threads as a tree under a compact header of the group (small icon, name, buttons as icons, the sort order as a menu), and the selected article, left-aligned. List and article scroll on their own and use the full height; the line between them can be dragged. With the article beside the list, there are three columns, and each row has the author icon and two lines: the subject, and below it author, date and replies. A closed thread with replies shows its number of unread articles. With the article below the list, the list is a table with the columns Subject, Author (with the author icon), Date, Unread and Replies; a click on the header "Date" or "Replies" sorts by it, a second click turns the order, a third removes it. Narrower than 1100 pixels, the article is below the list and the rows have two lines ([spec 019](../specs/019-classic-view/spec.md)) |
 | Thread | `/groups/{id}/threads/{articleId}` | The thread with nested replies, replacing the thread list. Back returns to the list at the same scroll position. In the classic view the address shows the group with the thread open in the tree and the article selected The editor of a reply and of a new discussion has a field "Newsgroup" above the subject with the groups of the post, each with a remove button; typing in it suggests groups to add. With more than one group, "Follow-ups to" is shown ([spec 024](../specs/024-groups-of-a-post/spec.md)) |
+| Newest | `/newest` | The articles of all subscribed groups as cards, single articles by their date, the newest first: subject, author, group, date and an excerpt; unread ones bold. A card opens the thread at that article. It is the start page when a group is subscribed; otherwise the start page is the discover view ([spec 021](../specs/021-newest-articles/spec.md)) |
 | Discover | `/discover` | Search box, order (by name or by activity) and paged group list; each row shows group icon, name, description, activity, badges, "Ignore group" and the subscribe toggle. Binary groups and ignored groups are left out. Below the list, a paging row: "First", "Previous", a field for the page number, "Next", "Last" ([spec 022](../specs/022-group-list-filters-and-paging/spec.md)) |
 | Search results | `/search?q=...`, with `&group=...` for one group | Where was searched, with the link "Search all groups" after a search in one group, and the articles found as cards, the best match first: subject, author, group, date and an excerpt with the words found in bold. A card opens the thread at that article ([spec 016](../specs/016-full-text-search/spec.md)) |
 | Settings | `/settings/{section}` | Section navigation and one section at a time; see [Settings page](#settings-page) |

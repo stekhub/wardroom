@@ -8,7 +8,7 @@ This guide covers running Wardroom after the installation. For the installation 
 - [Wardroom on Windows](#wardroom-on-windows)
 - [Backups and updates](#backups-and-updates)
 - [Troubleshooting](#troubleshooting)
-- [Classic view](#classic-view), [Finding groups](#finding-groups), [Searching](#searching), [Posting to several groups](#posting-to-several-groups), [Ignoring](#ignoring), [On a phone and with a screen reader](#on-a-phone-and-with-a-screen-reader), [Wardroom as an app on a phone](#wardroom-as-an-app-on-a-phone)
+- [The newest articles](#the-newest-articles), [Classic view](#classic-view), [Finding groups](#finding-groups), [Searching](#searching), [Posting to several groups](#posting-to-several-groups), [Ignoring](#ignoring), [On a phone and with a screen reader](#on-a-phone-and-with-a-screen-reader), [Wardroom as an app on a phone](#wardroom-as-an-app-on-a-phone)
 - [Advanced: keeping the encryption key outside the data directory](#advanced-keeping-the-encryption-key-outside-the-data-directory)
 - [Building from source](#building-from-source)
 
@@ -39,6 +39,17 @@ An article that a key reaches is marked as read. The keys do nothing while you t
 To read an article again later, choose "Mark as unread" in its menu. It stays unread until you open the discussion again or a key reaches it.
 
 The keys can be turned off in the settings, section "Preferences". The setting is stored in the browser, like the theme.
+
+## The newest articles
+
+"Newest" in the sidebar, below "Discover groups", shows the articles of all your subscribed groups in one list, the newest first. It is the page Wardroom opens with once you have subscribed to a group.
+
+- **Every entry is one article,** not a discussion: its subject, author, group and date, and the beginning of its text if you have opened it before.
+- **Unread articles are bold.** Looking at the list marks nothing as read.
+- **A click opens the discussion** at that article.
+- **The order is by the date of the article.** Older articles that you load in a group later appear further down, at their date.
+- Authors, discussions and subject words you ignore are left out.
+- An article without a date is not in the list, and neither is one dated more than a day in the future, because such a date is wrong.
 
 ## Classic view
 

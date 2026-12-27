@@ -257,6 +257,23 @@ class SearchTest {
         assertThat(found("lighthouse")).containsExactly(shown);
     }
 
+    @Test
+    void inAThreadThatBeganInAnotherGroupTheOldestArticleOfTheGroupDecidesWhetherItIsHidden() {
+        articleIn(otherGroupId, "<a>", "Harbor", "Ada <ada@example.org>", null, null, DAY);
+        int oldestHere = article("<b>", "Lighthouse sale", "Ada <ada@example.org>", null, "<a>", 2 * DAY);
+        int laterHere = article("<c>", "Lighthouse again", "Ada <ada@example.org>", null, "<a> <b>", 3 * DAY);
+        threadService.recomputeGroup(groupId);
+        threadService.recomputeGroup(otherGroupId);
+
+        // Neither the first article of the thread nor a later one of the group is the one on the card.
+        ignoreRule(IgnoreFilters.SUBJECT, "harbor", groupId);
+        ignoreRule(IgnoreFilters.SUBJECT, "again", groupId);
+        assertThat(found("lighthouse")).containsExactlyInAnyOrder(oldestHere, laterHere);
+
+        ignoreRule(IgnoreFilters.SUBJECT, "sale", groupId);
+        assertThat(found("lighthouse")).isEmpty();
+    }
+
     // The index
 
     @Test

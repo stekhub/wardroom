@@ -5,8 +5,10 @@ import { DiscoverPage } from '@/pages/DiscoverPage'
 import { GroupPage } from '@/pages/GroupPage'
 import { LeavingPage } from '@/pages/LeavingPage'
 import { NewDiscussionPage } from '@/pages/NewDiscussionPage'
+import { NewestPage } from '@/pages/NewestPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { SearchPage } from '@/pages/SearchPage'
+import { StartPage } from '@/pages/StartPage'
 import { ThreadPage } from '@/pages/ThreadPage'
 import { ServerGate } from '@/server/ServerGate'
 import { AboutSection } from '@/settings/AboutSection'
@@ -47,7 +49,8 @@ export const routes: RouteObject[] = [
           {
             element: <AppShell />,
             children: [
-              { index: true, element: <Navigate to="/discover" replace /> },
+              { index: true, element: <StartPage /> },
+              { path: 'newest', element: <NewestPage /> },
               { path: 'discover', element: <DiscoverPage /> },
               { path: 'search', element: <SearchPage /> },
               { path: 'groups/:groupId', element: <GroupPage /> },
