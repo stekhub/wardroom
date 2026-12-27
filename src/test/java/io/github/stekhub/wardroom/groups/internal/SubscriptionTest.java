@@ -10,6 +10,7 @@ import static io.github.stekhub.wardroom.jooq.Tables.SUBSCRIPTION;
 import static io.github.stekhub.wardroom.jooq.Tables.SYNCED_RANGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.zaxxer.hikari.HikariDataSource;
 import io.github.stekhub.wardroom.TestThreadSummaries;
 import io.github.stekhub.wardroom.IntegrationTest;
 import io.github.stekhub.wardroom.TestBrowser;
@@ -18,7 +19,12 @@ import io.github.stekhub.wardroom.articles.AuthorKey;
 import io.github.stekhub.wardroom.nntp.mock.MockNntpServer;
 import io.github.stekhub.wardroom.nntp.mock.MockReply;
 import java.io.IOException;
+import java.sql.Connection;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +51,12 @@ class SubscriptionTest {
 
     @Autowired
     GroupRemoval groupRemoval;
+
+    @Autowired
+    SubscriptionRepository subscriptionRepository;
+
+    @Autowired
+    DataSource dataSource;
 
     TestBrowser browser;
     MockNntpServer mockServer;
@@ -95,6 +107,26 @@ class SubscriptionTest {
                 browser.delete(subscriptionPath(unknownGroupId)), browser.post(markAllReadPath(unknownGroupId)))) {
             assertThat(answer).hasStatus(HttpStatus.NOT_FOUND)
                     .bodyJson().extractingPath("$.detail").isEqualTo("This group does not exist.");
+        }
+    }
+
+    @Test
+    void theListNeedsOnlyOneDatabaseConnectionAtATime() throws Exception {
+        browser.put(subscriptionPath(storeGroup("example.talk")));
+        int poolSize = dataSource.unwrap(HikariDataSource.class).getMaximumPoolSize();
+        List<Connection> heldConnections = new ArrayList<>();
+        try {
+            for (int held = 0; held < poolSize - 1; held++) {
+                heldConnections.add(dataSource.getConnection());
+            }
+
+            // A second connection would only come after the timeout of the pool, which is 30 seconds.
+            assertThat(CompletableFuture.supplyAsync(subscriptionRepository::findAll)
+                    .get(10, TimeUnit.SECONDS)).hasSize(1);
+        } finally {
+            for (Connection heldConnection : heldConnections) {
+                heldConnection.close();
+            }
         }
     }
 

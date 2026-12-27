@@ -11,25 +11,40 @@ import { useReloadSubscriptions } from '@/groups/subscriptionState'
 
 type OmittedPart = components['schemas']['OmittedPart']
 
-/** Whether the element has been on screen. Without a way to tell, it counts as on screen. */
-function useSeen(): { ref: React.RefObject<HTMLDivElement | null>; seen: boolean } {
+/**
+ * How much of the top of the screen does not count as on screen: the space the thread page leaves
+ * above an article it scrolls to (`scroll-mt-4`). The end of the article before it shows there.
+ */
+const TOP_MARGIN = '-16px 0px 0px 0px'
+
+/**
+ * Whether the element has been on screen since `watching` began. Without a way to tell, it counts
+ * as on screen.
+ */
+function useSeen(watching: boolean): {
+  ref: React.RefObject<HTMLDivElement | null>
+  seen: boolean
+} {
   const ref = useRef<HTMLDivElement | null>(null)
   const [seen, setSeen] = useState(() => typeof IntersectionObserver === 'undefined')
   useEffect(() => {
     const element = ref.current
-    if (seen || element === null) {
+    if (!watching || seen || element === null) {
       return
     }
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        setSeen(true)
-      }
-    })
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setSeen(true)
+        }
+      },
+      { rootMargin: TOP_MARGIN },
+    )
     observer.observe(element)
     return () => {
       observer.disconnect()
     }
-  }, [seen])
+  }, [watching, seen])
   return { ref, seen }
 }
 
@@ -42,6 +57,10 @@ interface ArticleContentProps {
    * the owner looks at stays unread (spec 010).
    */
   marksRead?: boolean
+  /** Whether the content may be fetched; `false` while the article waits for another one. */
+  mayLoad?: boolean
+  /** Called when the text is displayed, or when it could not be loaded. */
+  onShown?: (articleId: number) => void
 }
 
 /**
@@ -49,17 +68,29 @@ interface ArticleContentProps {
  * the article is marked as read once its text is displayed. Content that was fetched is kept, so
  * an article is asked for once.
  */
-export function ArticleContent({ articleId, onRead, marksRead = true }: ArticleContentProps) {
-  const { ref, seen } = useSeen()
+export function ArticleContent({
+  articleId,
+  onRead,
+  marksRead = true,
+  mayLoad = true,
+  onShown,
+}: ArticleContentProps) {
+  const { ref, seen } = useSeen(mayLoad)
   const queryClient = useQueryClient()
   const [askingAgain, setAskingAgain] = useState(false)
   const content = useQuery<Content, ContentError>({
     queryKey: contentKey(articleId),
     queryFn: () => fetchContent(articleId, false),
-    enabled: seen,
+    enabled: seen && mayLoad,
     staleTime: Infinity,
     retry: false,
   })
+  const shown = content.data !== undefined || (content.error !== null && !content.isFetching)
+  useEffect(() => {
+    if (shown) {
+      onShown?.(articleId)
+    }
+  }, [shown, onShown, articleId])
 
   const tryAgain = async () => {
     setAskingAgain(true)

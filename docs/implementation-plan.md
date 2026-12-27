@@ -32,8 +32,8 @@ The order in which the MVP is built, and the status of each step. Each step is o
 | 24 | Choosing the groups of a post | Spec 024; spec 009 | Done | 0.12.0 |
 | 25 | Release 1.0 | Spec 025; ADR 0004, 0038, 0039, 0040, 0041, 0042, 0043; CONTRIBUTING | Done | 1.0.0 |
 | 26 | Windows app (after 1.0) | Spec 026; ADR 0036, 0037 | Done | 1.1.0 |
-| 27 | Installable web app (after 1.0) | Spec 017 | In review | planned for 1.2.0 |
-| 28 | Newest articles (after 1.0) | Spec 021 | Not started | planned for 1.2.0 |
+| 27 | Installable web app (after 1.0) | Spec 017 | Done | planned for 1.2.0 |
+| 28 | Newest articles (after 1.0) | Spec 021 | In review | planned for 1.2.0 |
 | 29 | Bookmarks (after 1.0) | Spec 020; ADR to be written | Not started | planned for 1.2.0 |
 | 30 | Saved drafts (after 1.0) | Spec to be written; spec 009 | Not started | planned for 1.2.0 |
 | 31 | Importing subscriptions (after 1.0) | Spec to be written; spec 004 | Not started | planned for 1.2.0 |
@@ -348,7 +348,7 @@ Decided by the owner on 2026-12-03, after a check of spec 026 against release 1.
 
 ### 28. Newest articles
 
-[Spec 021](specs/021-newest-articles/spec.md), proposed on 2026-11-23 and waiting for the owner.
+[Spec 021](specs/021-newest-articles/spec.md), proposed on 2026-11-23 and accepted on 2026-12-11.
 
 - One page with the newest articles of all subscribed groups, as single articles that open their thread. Read and unread articles are shown, unread ones marked; ignored ones are left out.
 - The page is the start page after login.
@@ -481,6 +481,26 @@ Decided by the owner on 2026-12-09. The spec is written before the step starts; 
 ## Notes
 
 Progress notes, deviations and findings, newest first.
+
+**Step 28, Newest articles (2026-12-11)**
+
+Built as [spec 021](specs/021-newest-articles/spec.md) says: `GET /api/newest`, the page `/newest`, the entry "Newest" in the sidebar and the start page. The UI concept and the user guide have it.
+
+Added or found by the AI assistant, open to a veto; the spec has them under "Changes during implementation":
+
+- The spec was set to "Accepted" when the owner asked for the step; its details by the AI assistant were built as written, except that the owner put "Newest" below "Discover groups" in the sidebar on 2026-12-12.
+- Ignored words in subjects are left out too, as in the search. Spec 023 is newer than spec 021.
+- The index on the date of all articles was needed (migration 24). An upgrade builds it once.
+- The fields of an entry are written out in the spec, because the bookmark entry it named does not exist yet.
+- The list is asked for again each time the page is opened.
+- The card of an entry and of a search result is one shared component now.
+
+Found by the owner in the review and fixed on 2026-12-22, for every link that opens a thread at an article, also from the search and with `N`:
+
+- **A click on an entry loaded up to seven articles, marked them all as read and could push the clicked one off the screen.** All placeholders on screen were loaded at once, and their texts grew above the clicked article. Now the clicked article is loaded first and stays in its place; the ones above it follow one after the other while they are on screen ([spec 014](specs/014-next-unread-and-mark-as-unread/spec.md), "Opening at an article").
+- **Pages hung and requests failed with "Connection is not available".** Requests for the sidebar could block each other; the cause was in the code since release 1.0. The unread counts, the page of the newest articles and the search were also slow for threads whose root is not in the group. All of this is fixed; the [performance measurements](architecture/performance-measurements.md) have the causes and the times.
+
+Step 27 is done: the owner merged it on 2026-12-11.
 
 **Step 27, Installable web app (2026-12-10)**
 

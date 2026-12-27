@@ -32,7 +32,7 @@ The order in which the specifications are implemented is in the [implementation 
 | [018](018-notifications/spec.md) | Notifications | Proposed |
 | [019](019-classic-view/spec.md) | Classic view | Accepted |
 | [020](020-bookmarks/spec.md) | Bookmarks | Proposed |
-| [021](021-newest-articles/spec.md) | Newest articles | Proposed |
+| [021](021-newest-articles/spec.md) | Newest articles | Accepted |
 | [022](022-group-list-filters-and-paging/spec.md) | Group list filters and paging | Accepted |
 | [023](023-ignored-subject-words/spec.md) | Ignored subject words | Accepted |
 | [024](024-groups-of-a-post/spec.md) | Choosing the groups of a post | Accepted |

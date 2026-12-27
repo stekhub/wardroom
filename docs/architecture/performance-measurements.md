@@ -1,6 +1,6 @@
 # Performance Measurements
 
-A record of how Wardroom behaves with a large database, measured on 2026-12-02, before release 1.0. It compares the version before the changes of [ADR 0038](decisions/0038-read-state-on-the-article-location.md) to [ADR 0042](decisions/0042-stored-threads-of-a-group.md) with the version after them, and it lists what is still slow.
+A record of how Wardroom behaves with a large database, measured on 2026-12-02, before release 1.0. It compares the version before the changes of [ADR 0038](decisions/0038-read-state-on-the-article-location.md) to [ADR 0042](decisions/0042-stored-threads-of-a-group.md) with the version after them, and it lists what is still slow. Later measurements follow in their own sections; the last one, of 2026-12-22 and 2026-12-23, is about the sidebar, the newest articles and the search.
 
 This is a record, not a specification. The numbers come from one desktop machine and show the scale, not exact values. A small computer will be slower.
 
@@ -216,6 +216,50 @@ After the two fixes, the use cases were run twice more with the heap of 160 MB o
 - With the image settings and the two fixes, the times are those of the first measurement with 512 MB and the default settings: the search for a common word 5.4 s in both, the sidebar with an ignored author 0.31 s against 0.30 s, the synchronization about 1.7 to 2.3 ms per new article against 1.4 to 2.1 ms.
 - No request failed in either run, and no connection broke. The synchronization of the group of 1,000,000 with nothing new takes 1.0 s; before the fix it held the write lock for 7 to 9 seconds. The scheduled task of point 5 still failed five to six times with "database is locked" while the server was removed; nothing else did.
 - Each variant ran once. Differences of a few percent are not significant.
+
+## Sidebar, newest articles and search with threads that began outside the group (2026-12-22)
+
+Found by the owner while testing step 28: pages hung, and requests failed after 30 seconds with "Connection is not available". Measured on a copy of a database with 306,000 articles in 47 subscribed groups, most of them unread, and with rules for authors, threads and words.
+
+| Use case | Before | Now |
+|---|---|---|
+| Sidebar with unread counts, 47 groups | 5.4 s | 0.11 s |
+| A page of the newest articles | 0.7 to 1.4 s | 0.002 to 0.004 s |
+
+- **The counts and the list looked for the card article of a thread among its articles.** When the thread root is not in the group, that reads the whole thread, again for every unread article of it. The generated database of the first measurement did not show this. Both now read the card article from the stored threads ([ADR 0042](decisions/0042-stored-threads-of-a-group.md)). The results are the same.
+- **The requests blocked each other.** The sidebar counted each group while the query over the groups was still open, which takes a second connection. Four such requests at the same time held all four connections, and each waited for one more until the timeout. The groups are now read first, so a request needs one connection at a time. A test holds all other connections and asks for the list.
+- **The search had the same cause.** It looked for the card article of every match before it took the page of 20 results, when there was an ignored word. It now reads the stored threads too. Measured on a later copy with 338,000 articles, with the same results before and after for the words marked "same":
+
+| Search word | Matches | Before | Now | Results |
+|---|---|---|---|---|
+| Rare word | 58 | 0.24 s | 0.003 s | same |
+| Word in the title of a long thread | 257 | 2.5 s | 0.006 s | same |
+| Word in the title of a long thread | 1,186 | 4.0 s | 0.012 s | same |
+| Word in the title of a long thread | 2,791 | about 18 s | 0.03 s | same |
+| Word in the title of a long thread | 3,550 | about 24 s | 0.04 s | same |
+| Less common word | 740 | about 64 s | 0.016 s | same |
+| Common word | 11,903 | stopped after 90 s | 0.1 s | not compared |
+| Most common word | 245,740 | stopped after 6 s | 1.4 to 1.6 s | not compared |
+
+The times with "about" were measured while other searches ran. What is left for the most common words is the cost of ranking every match, point 2 of the first measurement.
+
+**Measured again with the finished code (2026-12-23)**
+
+A new copy of the same database, with 338,000 articles, and the database code called directly, without the API. The same search code took twice as long as the day before; the cause was not found. So these times compare with each other, not with the tables above.
+
+| Use case | Before | Now |
+|---|---|---|
+| Sidebar, first call / later calls | not measured | 1.0 s / 0.2 to 0.3 s |
+| 40 sidebar requests, 20 at a time, on 4 connections | not measured | all done in 3 s, the slowest in 1.9 s |
+| A page of the newest articles | not measured | 0.003 to 0.05 s |
+| Search, rare word, 58 matches | 0.47 s | 0.002 s |
+| Search, title word, 257 matches | 5.0 s | 0.01 s |
+| Search, title word, 1,186 matches | 8.2 s | 0.02 s |
+| Search, common word, 11,903 matches | not measured | 0.2 s |
+| Search, most common word, 245,740 matches | not measured | 2.7 to 2.9 s |
+
+- No request waited for the timeout of the connection pool.
+- The three searches measured with both versions had the same results.
 
 ## Not measured
 

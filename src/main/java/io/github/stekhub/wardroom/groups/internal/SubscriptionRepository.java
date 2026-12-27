@@ -6,6 +6,7 @@ import static io.github.stekhub.wardroom.jooq.Tables.IGNORE_RULE;
 import static io.github.stekhub.wardroom.jooq.Tables.NEWSGROUP;
 import static io.github.stekhub.wardroom.jooq.Tables.SUBSCRIPTION;
 import static io.github.stekhub.wardroom.jooq.Tables.SYNCED_RANGE;
+import static io.github.stekhub.wardroom.jooq.Tables.THREAD_SUMMARY;
 
 import io.github.stekhub.wardroom.groups.SubscribedGroups.SubscribedGroup;
 import io.github.stekhub.wardroom.groups.UnreadLocations;
@@ -88,7 +89,10 @@ class SubscriptionRepository {
                 .from(SUBSCRIPTION)
                 .join(NEWSGROUP).on(NEWSGROUP.ID.eq(SUBSCRIPTION.NEWSGROUP_ID))
                 .orderBy(NEWSGROUP.NAME)
-                .fetch(row -> {
+                // All groups are read before the first count. A count within the open query would need a second
+                // connection while this one is held; requests that do so at the same time block each other.
+                .fetch()
+                .map(row -> {
                     int groupId = row.value1();
                     // A rule for a word applies to all groups or to one (spec 023).
                     boolean subjectRules = articleRules.stream()
@@ -160,45 +164,19 @@ class SubscriptionRepository {
     }
 
     /**
-     * A field of the card article of a thread in a group (spec 006, "A thread in a group"): the thread root when
-     * it is located in the group, otherwise the oldest article of the thread there. For a row of {@code ARTICLE}
-     * that is located in the group.
-     *
-     * <p>Nearly always the card article is the article itself or the thread root, which are found with one look
-     * each. Only a thread whose root is not in the group needs all its articles.
+     * A field of the card article of a thread in a group (spec 006, "A thread in a group"), from the stored threads
+     * (ADR 0042). To look for it among the articles would read the whole thread for every unread article of it.
      *
      * @param field picks the field from an article
      */
     private static <T> Field<T> ofCardArticle(int groupId, Field<Integer> threadRootId,
             Function<Article, Field<T>> field) {
-        Article threadRoot = ARTICLE.as("thread_root_article");
-        ArticleLocation rootLocation = ARTICLE_LOCATION.as("thread_root_location");
-        Condition rootIsInGroup = DSL.exists(DSL.selectOne()
-                .from(threadRoot)
-                .crossJoin(rootLocation)
-                .where(threadRoot.ID.eq(threadRootId))
-                .and(threadRoot.IS_STUB.isFalse())
-                .and(rootLocation.ARTICLE_ID.eq(threadRoot.ID))
-                .and(rootLocation.NEWSGROUP_ID.eq(groupId)));
-        ArticleLocation cardLocation = ARTICLE_LOCATION.as("card_location");
-        Field<T> ofOldestInGroup = DSL.field(DSL.select(field.apply(CARD_ARTICLE))
-                // A cross join keeps the order for SQLite: the few articles of the thread first, then the location
-                // of each in the group. The other order would read every location of the group.
-                .from(CARD_ARTICLE)
-                .crossJoin(cardLocation)
-                .where(CARD_ARTICLE.THREAD_ROOT_ID.eq(threadRootId).or(CARD_ARTICLE.ID.eq(threadRootId)))
-                .and(CARD_ARTICLE.IS_STUB.isFalse())
-                .and(cardLocation.ARTICLE_ID.eq(CARD_ARTICLE.ID))
-                .and(cardLocation.NEWSGROUP_ID.eq(groupId))
-                .orderBy(DSL.when(CARD_ARTICLE.DATE.isNull(), 1).otherwise(0),
-                        CARD_ARTICLE.DATE,
-                        cardLocation.ARTICLE_NUMBER)
-                .limit(1));
-        return DSL.when(ARTICLE.ID.eq(threadRootId), field.apply(ARTICLE))
-                .when(rootIsInGroup, DSL.field(DSL.select(field.apply(threadRoot))
-                        .from(threadRoot)
-                        .where(threadRoot.ID.eq(threadRootId))))
-                .otherwise(ofOldestInGroup);
+        return DSL.field(DSL.select(field.apply(CARD_ARTICLE))
+                .from(THREAD_SUMMARY)
+                .crossJoin(CARD_ARTICLE)
+                .where(THREAD_SUMMARY.NEWSGROUP_ID.eq(groupId))
+                .and(THREAD_SUMMARY.THREAD_ROOT_ID.eq(threadRootId))
+                .and(CARD_ARTICLE.ID.eq(THREAD_SUMMARY.CARD_ARTICLE_ID)));
     }
 
     /** @return the subscribed groups as the synchronization needs them, ordered by name */

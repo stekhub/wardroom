@@ -66,6 +66,15 @@ Open to a veto by the owner:
 - `?` opens a dialog with the list of keys. Escape closes it.
 - All keys follow the rules of `N`: nothing happens in a field, in an open dialog or with a modifier key held, and the setting turns them off.
 
+**Opening at an article**
+
+- With `?article=`, the thread page scrolls to the article. Its text is fetched first; no other text is fetched until it is displayed or could not be loaded.
+- After that, the articles below it are fetched as they scroll into view. The articles above it follow one after the other, the nearest first, each only while it is on screen once the text below it is displayed. So the space above the opened article is filled, and an article that the texts push off the screen is neither fetched nor marked as read.
+- When the owner scrolls or a key goes to another article, nothing waits any more: every article is fetched as it scrolls into view.
+- The article keeps its place on the screen while texts are loaded around it, until the owner scrolls, clicks or presses a key.
+- An opened article that displays no text, because its author is ignored or it is collapsed, holds nothing back.
+- The article pane of the classic view shows one article, so none of this applies there.
+
 **Mark as unread**
 
 - "Mark as unread" marks the article as unread again. The unread counts of the sidebar and the thread list show it again.
@@ -113,6 +122,7 @@ None.
 - `next-unread`: all three sort orders, `after` in the middle and at the end, the date view, ignored threads and authors skipped, `204` when nothing is unread.
 - `DELETE /api/articles/{id}/read` marks the article as unread in all its groups, changes the unread counts and answers `204` for an unread article.
 - Frontend: `N` in the group view and on the thread page; `Space` scrolling and then going on as `N`; `J` and `K` on the thread page and in the group view; `R` opening the editor, and doing nothing where replying is not possible; `C` marking the thread read; `?` and Escape; to the next thread; to the next group; the toast when nothing is unread; nothing happens in a field or with the setting off; an article marked as unread is not marked read again while the page is open; `?article=` scrolls to the article.
+- Frontend, opening at an article: the order in which texts are fetched, also when the opened one fails, displays no text; an article above that is pushed off the screen; only fetched articles are marked as read; the article keeps its place until the owner scrolls, clicks or presses a key.
 
 ## Implementation tasks
 
@@ -121,3 +131,7 @@ None.
 3. Key handler with all keys, the dialog of `?`, and the setting in "Preferences".
 4. "Mark as unread" in the article menu.
 5. Update specs 007 and 008 and the user guide.
+
+## Changes
+
+**2026-12-22, decided by the owner:** "Opening at an article" was added. Found by the owner with the page of the newest articles ([spec 021](../021-newest-articles/spec.md)): all articles whose placeholders were on screen were fetched and marked as read, and their texts pushed the opened article away. In a first version the articles above waited until the owner scrolled; the owner found that the placeholders look like a page that fails to load, so they are fetched one after the other.

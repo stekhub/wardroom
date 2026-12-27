@@ -1,4 +1,4 @@
-import { Search, Settings } from 'lucide-react'
+import { Newspaper, Search, Settings } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,8 +21,8 @@ import { UpdateDot } from '@/updates/UpdateDot'
 import { useAvailableVersion } from '@/updates/updateState'
 
 /**
- * The sidebar of the UI concept: logo, name and settings button, the "Discover groups" button and
- * the subscribed groups. Collapsed, it keeps a narrow column of icons.
+ * The sidebar of the UI concept: logo, name and settings button, the buttons "Discover groups"
+ * and "Newest", and the subscribed groups. Collapsed, it keeps a narrow column of icons.
  */
 export function AppSidebar() {
   const location = useLocation()
@@ -83,6 +83,18 @@ export function AppSidebar() {
                 <Link to="/discover">
                   <Search />
                   <span>Discover groups</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                asChild
+                tooltip="Newest"
+                isActive={location.pathname.startsWith('/newest')}
+              >
+                <Link to="/newest">
+                  <Newspaper />
+                  <span>Newest</span>
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>

@@ -117,7 +117,7 @@ One row per `Message-ID`. Unique on `message_id`.
 | `from` | RFC 2047 decoded |
 | `author_key` | Email address from `from`, lowercased and trimmed, else the display name; null for stubs; indexed ([spec 010](../specs/010-ignoring/spec.md)) |
 | `subject_words` | The subject lowercased, with every character that is no letter and no digit replaced by a space, runs of spaces made one, and one space before and after; null for stubs ([spec 023](../specs/023-ignored-subject-words/spec.md)) |
-| `date` | UTC epoch milliseconds |
+| `date` | UTC epoch milliseconds; indexed, for the newest articles of all groups ([spec 021](../specs/021-newest-articles/spec.md)) |
 | `references` | Raw `References` value |
 | `bytes`, `lines` | From the overview |
 | `parent_id` | FK `article`; direct parent, a real article or a stub; derived, recomputable ([spec 006](../specs/006-threading/spec.md)) |

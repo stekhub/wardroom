@@ -27,6 +27,7 @@ import {
   targetGroups,
   textToQuote,
 } from '@/posting/quoting'
+import { placeThatLoadsNext, useOpeningPosition } from '@/threads/openingPosition'
 import { isUnreadInGroup, type Thread, type ThreadArticle } from '@/threads/threadState'
 import { Time } from '@/threads/Time'
 import { authorName } from '@/threads/times'
@@ -185,6 +186,10 @@ export function ThreadArticles({
   const [highlightedId, setHighlightedId] = useState<number | null>(openedAtId)
   const [replyRequestId, setReplyRequestId] = useState<number | null>(null)
   const articleList = useRef<HTMLOListElement | null>(null)
+  const { shownIds, left, onShown, leaveOpened } = useOpeningPosition(
+    articleList,
+    single ? null : openedAtId,
+  )
 
   /**
    * Collapses or expands an article. Collapsing the article a reply is written below, or one above
@@ -294,6 +299,30 @@ export function ThreadArticles({
   }
   const visibleArticles = visibleRows.map((row) => row.article)
 
+  /** Whether an article displays no text: it is collapsed, or by an ignored author. */
+  function hasNoText(article: ThreadArticle): boolean {
+    return (
+      collapsedIds.has(article.id) || (article.ignoredAuthor && !shownIgnoredIds.has(article.id))
+    )
+  }
+
+  // The place of the opened article while others wait for its text; -1 when none waits.
+  const openedPlace =
+    single || left
+      ? -1
+      : visibleArticles.findIndex((article) => article.id === openedAtId && !hasNoText(article))
+  const nextPlace = placeThatLoadsNext(openedPlace, (place) => {
+    const article = visibleArticles[place]
+    return article !== undefined && (shownIds.has(article.id) || hasNoText(article))
+  })
+
+  /** Whether the text of the article in this place may load, or waits for another article. */
+  function mayLoad(place: number): boolean {
+    return (
+      place === nextPlace || (nextPlace < openedPlace && place > nextPlace) || openedPlace === -1
+    )
+  }
+
   function elementOf(articleId: number) {
     return articleList.current?.querySelector<HTMLElement>(
       `[data-article-id="${String(articleId)}"]`,
@@ -315,6 +344,7 @@ export function ThreadArticles({
   /** Scrolls to the article, highlights it briefly and marks it as read. */
   function reach(article: ThreadArticle) {
     currentId.current = article.id
+    leaveOpened()
     elementOf(article.id)?.scrollIntoView({ block: 'start', behavior: scrollBehavior() })
     setHighlightedId(article.id)
     void markReadByKey(article)
@@ -395,18 +425,6 @@ export function ThreadArticles({
         },
   )
 
-  // The address `?article=` scrolls to that article once, when the page opens.
-  const scrolledToOpenedAt = useRef(false)
-  useEffect(() => {
-    if (scrolledToOpenedAt.current || openedAtId === null) {
-      return
-    }
-    scrolledToOpenedAt.current = true
-    articleList.current
-      ?.querySelector(`[data-article-id="${String(openedAtId)}"]`)
-      ?.scrollIntoView({ block: 'start' })
-  }, [openedAtId])
-
   useEffect(() => {
     if (highlightedId === null) {
       return
@@ -421,7 +439,7 @@ export function ThreadArticles({
 
   return (
     <ol ref={articleList} aria-label="Articles" className="flex flex-col">
-      {visibleRows.map((row) => (
+      {visibleRows.map((row, place) => (
         <li
           key={row.article.id}
           className={cn(
@@ -457,6 +475,8 @@ export function ThreadArticles({
             onDisplayed={() => {
               displayed(row.article)
             }}
+            mayLoad={mayLoad(place)}
+            onShown={onShown}
             ignoredShown={shownIgnoredIds.has(row.article.id)}
             onShowIgnored={() => {
               setShownIgnoredIds((shown) => new Set(shown).add(row.article.id))
@@ -488,6 +508,10 @@ interface ArticleRowProps {
   canCollapse: boolean
   onToggle: () => void
   onDisplayed: () => void
+  /** Whether the text may load; `false` while it waits for the article the page opened at. */
+  mayLoad: boolean
+  /** Called when the text is displayed, or when it could not be loaded. */
+  onShown: (articleId: number) => void
   /** Whether the owner asked to see this article although its author is ignored. */
   ignoredShown: boolean
   onShowIgnored: () => void
@@ -516,6 +540,8 @@ function ArticleRow({
   canCollapse,
   onToggle,
   onDisplayed,
+  mayLoad,
+  onShown,
   ignoredShown,
   onShowIgnored,
   onIgnoreAuthor,
@@ -636,6 +662,8 @@ function ArticleRow({
           article={article}
           author={author}
           onDisplayed={onDisplayed}
+          mayLoad={mayLoad}
+          onShown={onShown}
           marksRead={!article.ignoredAuthor && !markedUnread}
           canCollapse={canCollapse}
           replies={replies}
@@ -653,6 +681,8 @@ interface ArticleBodyProps {
   article: ThreadArticle
   author: string
   onDisplayed: () => void
+  mayLoad: boolean
+  onShown: (articleId: number) => void
   marksRead: boolean
   /** Whether the text is indented below the button that collapses the article. */
   canCollapse: boolean
@@ -672,6 +702,8 @@ function ArticleBody({
   article,
   author,
   onDisplayed,
+  mayLoad,
+  onShown,
   marksRead,
   canCollapse,
   replies,
@@ -739,7 +771,13 @@ function ArticleBody({
       )}
     >
       <div ref={textBox}>
-        <ArticleContent articleId={article.id} onRead={onDisplayed} marksRead={marksRead} />
+        <ArticleContent
+          articleId={article.id}
+          onRead={onDisplayed}
+          marksRead={marksRead}
+          mayLoad={mayLoad}
+          onShown={onShown}
+        />
       </div>
       {content !== undefined &&
         !article.isStub &&

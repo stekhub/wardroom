@@ -8,12 +8,10 @@ import static io.github.stekhub.wardroom.jooq.Tables.SUBSCRIPTION;
 
 import io.github.stekhub.wardroom.groups.UnreadLocations;
 import io.github.stekhub.wardroom.ignoring.IgnoreFilters;
-import io.github.stekhub.wardroom.jooq.tables.Article;
 import io.github.stekhub.wardroom.jooq.tables.ArticleLocation;
 import io.github.stekhub.wardroom.jooq.tables.Newsgroup;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.Table;
@@ -126,8 +124,8 @@ class SearchRepository {
                 .from(matches)
                 // Without a subscribed group there is no group ID, and the article is left out.
                 .join(NEWSGROUP).on(NEWSGROUP.ID.eq(matchGroupId))
-                .where(DSL.not(IgnoreFilters.subjectIgnored(cardSubjectWords(matchThreadRoot, matchGroupId),
-                        matchGroupId)))
+                .where(DSL.not(IgnoreFilters.subjectIgnored(
+                        ThreadSummaryRepository.cardSubjectWords(matchThreadRoot, matchGroupId), matchGroupId)))
                 .orderBy(matchRank, matchArticleId.desc())
                 .limit(limit)
                 .offset(offset)
@@ -154,27 +152,6 @@ class SearchRepository {
                 .where(location.ARTICLE_ID.eq(ARTICLE.ID))
                 .and(searchedGroupId == null ? DSL.noCondition() : group.ID.eq(searchedGroupId))
                 .orderBy(group.NAME, group.ID)
-                .limit(1));
-    }
-
-    /**
-     * The subject words of the card article of a thread in a group: the thread root when it is located in the group,
-     * otherwise the oldest article there, as in the thread list.
-     */
-    private static Field<String> cardSubjectWords(Field<Integer> threadRootId, Field<Integer> groupId) {
-        Article cardArticle = ARTICLE.as("card_article");
-        ArticleLocation cardLocation = ARTICLE_LOCATION.as("card_location");
-        Condition ofThread = cardArticle.THREAD_ROOT_ID.eq(threadRootId).or(cardArticle.ID.eq(threadRootId));
-        return DSL.field(DSL.select(cardArticle.SUBJECT_WORDS)
-                .from(cardLocation)
-                .join(cardArticle).on(cardArticle.ID.eq(cardLocation.ARTICLE_ID))
-                .where(cardLocation.NEWSGROUP_ID.eq(groupId))
-                .and(ofThread)
-                .and(cardArticle.IS_STUB.isFalse())
-                .orderBy(DSL.when(cardArticle.ID.eq(threadRootId), 0).otherwise(1),
-                        DSL.when(cardArticle.DATE.isNull(), 1).otherwise(0),
-                        cardArticle.DATE,
-                        cardLocation.ARTICLE_NUMBER)
                 .limit(1));
     }
 }

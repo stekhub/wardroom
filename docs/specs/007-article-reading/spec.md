@@ -20,7 +20,7 @@ Fetching and caching article content, extracting and decoding the plain-text bod
 **Fetching**
 
 - Content is fetched with `ARTICLE <message-id>`, for normal articles, crossposts and stubs alike, over the connection reserved for interactive actions ([spec 005](../005-article-synchronization/spec.md)).
-- On the thread page, the structure is shown at once from stored metadata. An article's content is fetched when it scrolls into view; cached content is never fetched again (ADR 0013).
+- On the thread page, the structure is shown at once from stored metadata. An article's content is fetched when it scrolls into view; cached content is never fetched again (ADR 0013). When the page opens at one article, that one is fetched first ([spec 014](../014-next-unread-and-mark-as-unread/spec.md), "Opening at an article").
 - A fetched stub becomes a normal article: its metadata is filled from the headers, and its thread is recomputed ([spec 006](../006-threading/spec.md)).
 
 **Read state**
@@ -160,3 +160,5 @@ Frontend component tests:
 ## Changes
 
 **2026-11-29, decided by the owner** with the classic view ([spec 019](../019-classic-view/spec.md)): "Fixed width" is remembered in the browser and applies to all articles. Before, it was a choice for one article and was lost with the next one.
+
+**2026-12-22, decided by the owner:** when the thread page opens at one article, the other articles wait for it ([spec 014](../014-next-unread-and-mark-as-unread/spec.md), "Opening at an article"). Before, every article whose placeholder was on screen was fetched and marked as read.
