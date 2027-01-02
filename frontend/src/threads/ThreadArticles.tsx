@@ -210,6 +210,22 @@ export function ThreadArticles({
     }
   }
 
+  /**
+   * Ignoring an author folds every article of the author to one line. When a reply is written below
+   * one of them, a changed draft is asked about first (spec 009, "Drafts").
+   */
+  function ignoreAuthor(article: ThreadArticle) {
+    const answered = thread.articles.find((candidate) => candidate.id === replyingToId)
+    if (answered === undefined || (answered.authorKey ?? null) !== (article.authorKey ?? null)) {
+      onIgnoreAuthor(article)
+      return
+    }
+    afterDraft(() => {
+      setReplyingToId(null)
+      onIgnoreAuthor(article)
+    })
+  }
+
   function toggleNow(articleId: number) {
     setCollapsedIds((collapsed) => {
       const changed = new Set(collapsed)
@@ -482,7 +498,7 @@ export function ThreadArticles({
               setShownIgnoredIds((shown) => new Set(shown).add(row.article.id))
             }}
             onIgnoreAuthor={() => {
-              onIgnoreAuthor(row.article)
+              ignoreAuthor(row.article)
             }}
             markedUnread={markedUnreadIds.has(row.article.id)}
             canMarkUnread={!row.article.isStub && !row.article.sent && isRead(row.article)}

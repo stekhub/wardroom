@@ -81,8 +81,10 @@ class GroupSynchronizer {
         if (selectedGroup.isEmpty()) {
             return End.GROUP_UNAVAILABLE;
         }
-        long lowWatermark = selectedGroup.get().lowWatermark();
-        long highWatermark = selectedGroup.get().highWatermark();
+        NntpGroupStatus groupStatus = emptyAboveTheNewestRange(selectedGroup.get(),
+                syncedArticleRepository.findNewestRange(groupId));
+        long lowWatermark = groupStatus.lowWatermark();
+        long highWatermark = groupStatus.highWatermark();
         if (!storeGroupStatus(group, lowWatermark, highWatermark, progress)) {
             return End.NOT_SUBSCRIBED;
         }
@@ -119,6 +121,20 @@ class GroupSynchronizer {
             return true;
         }));
         return recorded ? End.COMPLETED : End.NOT_SUBSCRIBED;
+    }
+
+    /**
+     * A server can report a group that has become empty with the high watermark 0 (RFC 3977, section 6.1.1.2). Read
+     * as it is, that would be a renumbered group, and everything cached would be removed. It is read like the other
+     * form a server can choose: the numbers that were there are gone, and the next article gets the one after them.
+     * When lower numbers turn up later, the group was renumbered after all and is handled as such then.
+     */
+    static NntpGroupStatus emptyAboveTheNewestRange(NntpGroupStatus groupStatus, Optional<SyncedRange> newestRange) {
+        if (newestRange.isEmpty() || groupStatus.articleCount() != 0 || groupStatus.highWatermark() != 0) {
+            return groupStatus;
+        }
+        long lastNumber = newestRange.get().lastNumber();
+        return new NntpGroupStatus(0, lastNumber + 1, lastNumber);
     }
 
     /**

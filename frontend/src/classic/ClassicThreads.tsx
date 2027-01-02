@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { UNEXPECTED_ERROR } from '@/api/problem'
 import { AuthorIcon } from '@/articles/AuthorIcon'
 import { ArticlePaneSlot } from '@/classic/articlePaneSlot'
+import { MoreButton } from '@/components/MoreButton'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useReloadSubscriptions } from '@/groups/subscriptionState'
@@ -166,7 +167,7 @@ export function ClassicThreads({
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const reloadSubscriptions = useReloadSubscriptions()
-  const { fetchNextPage, hasNextPage, isFetchingNextPage } = list
+  const { fetchNextPage, hasNextPage } = list
   const [openRootIds, setOpenRootIds] = useState<ReadonlySet<number>>(() => new Set())
   const [selection, setSelection] = useState<Selection | null>(null)
   const [activeKey, setActiveKey] = useState<string | null>(null)
@@ -179,7 +180,6 @@ export function ClassicThreads({
   const paneSlot = useContext(ArticlePaneSlot)
   const table = useThreadTable()
   const ownPane = useRef<HTMLDivElement | null>(null)
-  const moreButton = useRef<HTMLButtonElement | null>(null)
   // The row that becomes active gets the keyboard focus once it is drawn.
   const focusActiveRow = useRef(false)
   const selectedThread = useRef<SelectedThreadActions | null>(null)
@@ -568,26 +568,6 @@ export function ClassicThreads({
     ;(paneSlot ?? ownPane.current)?.scrollTo({ top: 0 })
   }, [selectedArticleId, paneSlot])
 
-  // The next page is loaded when the end of the loaded rows scrolls into view, as with the cards.
-  useEffect(() => {
-    const button = moreButton.current
-    if (button === null || !hasNextPage || typeof IntersectionObserver === 'undefined') {
-      return
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting) && !isFetchingNextPage) {
-          void fetchNextPage()
-        }
-      },
-      { root: tree.current, rootMargin: '200px' },
-    )
-    observer.observe(button)
-    return () => {
-      observer.disconnect()
-    }
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage])
-
   const groupGone = list.error?.status === 404
   useEffect(() => {
     if (groupGone) {
@@ -755,17 +735,8 @@ export function ClassicThreads({
           </div>
         )}
         {hasNextPage ? (
-          <div className="flex justify-center p-3">
-            <Button
-              ref={moreButton}
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={isFetchingNextPage}
-              onClick={() => void fetchNextPage()}
-            >
-              {isFetchingNextPage ? 'Loading…' : 'Show more discussions'}
-            </Button>
+          <div className="p-3">
+            <MoreButton list={list} label="Show more discussions" scrollArea={tree} small />
           </div>
         ) : (
           <div className="pb-3 empty:hidden [&>div]:mt-3">{end}</div>

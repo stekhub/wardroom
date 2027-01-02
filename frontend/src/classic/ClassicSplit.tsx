@@ -58,6 +58,12 @@ export function ClassicSplit({
   const beside = layout === 'beside'
   const container = useRef<HTMLDivElement | null>(null)
   const [share, setShare] = useState(() => readShare(layout))
+  // Each layout has its own split. The list and the article stay as they are when it changes.
+  const [shareLayout, setShareLayout] = useState(layout)
+  if (shareLayout !== layout) {
+    setShareLayout(layout)
+    setShare(readShare(layout))
+  }
   const [dragging, setDragging] = useState(false)
   // How far from the split the line was taken hold of, so it does not jump to the pointer.
   const grabOffset = useRef(0)

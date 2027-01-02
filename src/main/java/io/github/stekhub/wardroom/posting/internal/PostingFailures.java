@@ -56,7 +56,7 @@ final class PostingFailures {
 
     /**
      * The article was not posted. The answer carries the kind of failure as its {@code type}, the message of the
-     * server as its detail, and the Message-ID to try again with.
+     * server as its detail, and the Message-ID of the attempt.
      */
     static class PostingFailedException extends ErrorResponseException {
 

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -808,4 +808,90 @@ test('a thread of an address that is gone says so in the article pane', async ()
   expect(await within(articlePane()).findByRole('alert')).toHaveTextContent(
     'This discussion is no longer available.',
   )
+})
+
+// A reply that is being written
+
+async function writeReply() {
+  await userEvent.click(row(await tree(), 'Lighthouse'))
+  await userEvent.click(await within(articlePane()).findByRole('button', { name: 'Reply' }))
+  await userEvent.type(
+    await within(articlePane()).findByRole('textbox', { name: 'Text' }),
+    'My answer',
+  )
+}
+
+function writtenText() {
+  return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Text' }).value
+}
+
+test('showing new discussions while a reply is written asks before the draft is discarded', async () => {
+  const reading: Reading = {
+    cards: TWO_THREADS,
+    subscriptions: [
+      testSubscription(5, 'example.talk', { sync: { running: false, lastSyncedAt: 1_000 } }),
+    ],
+  }
+  backendForReading(reading)
+  server.use(http.post('/api/groups/:groupId/sync', () => new HttpResponse(null, { status: 202 })))
+  openAt('/groups/5')
+  await writeReply()
+
+  reading.cards = [testThreadCard(1401, 'Brand new', { unreadCount: 1 }), ...TWO_THREADS]
+  reading.subscriptions = [
+    testSubscription(5, 'example.talk', { sync: { running: false, lastSyncedAt: 2_000 } }),
+  ]
+  await userEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  const show = await screen.findByRole('button', { name: '1 new discussion · show' })
+  await userEvent.click(show)
+  let dialog = within(await screen.findByRole('alertdialog'))
+  await userEvent.click(dialog.getByRole('button', { name: 'Keep writing' }))
+  expect(writtenText()).toContain('My answer')
+
+  await userEvent.click(show)
+  dialog = within(await screen.findByRole('alertdialog'))
+  await userEvent.click(dialog.getByRole('button', { name: 'Discard' }))
+  await waitFor(() => {
+    expect(subjects(screen.getByRole('treegrid', { name: 'Threads' }))).toContain('Brand new')
+  })
+})
+
+test('a reply stays when the window becomes narrower, and the cards follow when it is done', async () => {
+  const changed = new Set<() => void>()
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query) =>
+      ({
+        matches: false,
+        media: query,
+        addEventListener: (_type: string, listener: () => void) => changed.add(listener),
+        removeEventListener: (_type: string, listener: () => void) => changed.delete(listener),
+      }) as unknown as MediaQueryList,
+  )
+  function resizeTo(width: number) {
+    act(() => {
+      window.innerWidth = width
+      for (const listener of changed) {
+        listener()
+      }
+    })
+  }
+  window.innerWidth = THREE_COLUMNS
+  backendForReading()
+  openAt('/groups/5')
+  await writeReply()
+  expect(split()).toHaveAttribute('aria-orientation', 'vertical')
+
+  resizeTo(WIDE)
+  expect(split()).toHaveAttribute('aria-orientation', 'horizontal')
+  expect(split()).toHaveAttribute('aria-valuenow', '50')
+  expect(writtenText()).toContain('My answer')
+
+  resizeTo(500)
+  expect(writtenText()).toContain('My answer')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  const dialog = within(await screen.findByRole('alertdialog'))
+  await userEvent.click(dialog.getByRole('button', { name: 'Discard' }))
+  expect(await screen.findByRole('list', { name: 'Discussions' })).toBeVisible()
+  vi.restoreAllMocks()
 })

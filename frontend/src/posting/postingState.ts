@@ -6,7 +6,8 @@ import { problemFieldErrors, problemMessage, UNEXPECTED_ERROR } from '@/api/prob
 import type { components } from '@/api/schema'
 
 export type PostingIdentity = components['schemas']['PostingIdentity']
-export type ArticleDraft = components['schemas']['ArticleDraft']
+/** What the owner wrote. The Message-ID belongs to an attempt to send it. */
+export type ArticleDraft = Omit<components['schemas']['ArticleDraft'], 'messageId' | 'retry'>
 export type PostedArticle = components['schemas']['PostedArticle']
 
 /** Why the server did not take an article (spec 009, "Sending and errors"). */
@@ -24,13 +25,19 @@ export interface PostingFailure {
   serverFailure: ServerFailure | null
   /** The message of the server, or of the backend. */
   message: string
-  /** The Message-ID to try again with, so that a second attempt cannot create a second article. */
-  messageId: string | null
+  /**
+   * Set when it is not known whether the server has the article: its Message-ID. Sending the same
+   * article with it again cannot create a second one.
+   */
+  unknownMessageId: string | null
   /** The fields of the draft the backend names as invalid, each with its rule. */
   fields: { field: string; message: string }[]
 }
 
-const serverFailure = z.object({ type: z.enum(SERVER_FAILURES), messageId: z.string() })
+const EMAIL_CHANGED =
+  'Your email address was changed after the last attempt, which may have been sent. "Send" sends this text as a new post.'
+
+const serverFailure = z.object({ type: z.enum(SERVER_FAILURES) })
 
 function identityKey(serverId: number) {
   return ['posting-identity', serverId] as const
@@ -87,28 +94,61 @@ export function useSaveIdentity(serverId: number) {
 }
 
 /**
- * Posts a new discussion or a reply.
+ * Posts a new discussion or a reply. The Message-ID is known before the article is sent, so the
+ * same article can be sent again when no answer arrives (spec 009, "Sending and errors").
  *
+ * @param earlierMessageId the `unknownMessageId` of an attempt to send exactly this draft, or
+ *                         `null` for an article that was not sent before
  * @returns the posted article, or why it was not posted
  */
 export async function postArticle(
   groupId: number,
   draft: ArticleDraft,
+  earlierMessageId: string | null,
 ): Promise<{ posted: PostedArticle } | { failure: PostingFailure }> {
-  const { data, error } = await api.POST('/api/groups/{groupId}/articles', {
+  let messageId = earlierMessageId
+  if (messageId === null) {
+    const created = await api.POST('/api/groups/{groupId}/message-ids', {
+      params: { path: { groupId } },
+    })
+    if (created.data === undefined) {
+      // Nothing was sent yet.
+      return {
+        failure: {
+          serverFailure: null,
+          message: problemMessage(created.error, UNEXPECTED_ERROR),
+          unknownMessageId: null,
+          fields: [],
+        },
+      }
+    }
+    messageId = created.data.messageId
+  }
+  const { data, error, response } = await api.POST('/api/groups/{groupId}/articles', {
     params: { path: { groupId } },
-    body: draft,
+    body: { ...draft, messageId, retry: earlierMessageId !== null },
   })
   if (data !== undefined) {
     return { posted: data }
   }
   const refused = serverFailure.safeParse(error)
+  const fields = problemFieldErrors(error)
+  const emailChanged = fields.some(({ field }) => field === 'messageId')
+  let unknownMessageId: string | null = null
+  if (refused.success ? refused.data.type === 'UNREACHABLE' : response.status >= 500) {
+    unknownMessageId = messageId
+  } else if (!refused.success && !emailChanged) {
+    // Wardroom did not ask the server, for example because the session has ended. What became of
+    // the attempt before is as unknown as it was.
+    unknownMessageId = earlierMessageId
+  }
   return {
     failure: {
       serverFailure: refused.success ? refused.data.type : null,
-      message: problemMessage(error, UNEXPECTED_ERROR),
-      messageId: refused.success ? refused.data.messageId : null,
-      fields: problemFieldErrors(error),
+      // The owner does not see the Message-ID, so a rule about it is no help.
+      message: emailChanged ? EMAIL_CHANGED : problemMessage(error, UNEXPECTED_ERROR),
+      unknownMessageId,
+      fields: fields.filter(({ field }) => field !== 'messageId'),
     },
   }
 }

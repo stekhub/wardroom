@@ -155,10 +155,12 @@ class RangeLoader {
     }
 
     private GroupState selectGroup(NntpClient client, SubscribedGroup group) {
-        NntpGroupStatus groupStatus = client.selectGroup(group.name())
+        NntpGroupStatus selectedGroup = client.selectGroup(group.name())
                 .orElseThrow(() -> new ServerFailedException(GROUP_UNAVAILABLE));
         SyncedRange newestRange = syncedArticleRepository.findNewestRange(group.groupId())
                 .orElseThrow(GroupNotSynchronizedException::new);
+        NntpGroupStatus groupStatus = GroupSynchronizer.emptyAboveTheNewestRange(selectedGroup,
+                Optional.of(newestRange));
         if (groupStatus.highWatermark() < newestRange.lastNumber()) {
             throw new GroupRenumberedException();
         }

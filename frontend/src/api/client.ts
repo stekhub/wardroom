@@ -1,5 +1,5 @@
 import createClient, { type Middleware } from 'openapi-fetch'
-import type { paths } from '@/api/schema'
+import type { components, paths } from '@/api/schema'
 
 const CSRF_COOKIE = 'XSRF-TOKEN'
 const CSRF_HEADER = 'X-XSRF-TOKEN'
@@ -50,6 +50,30 @@ const sessionEnded: Middleware = {
   },
 }
 
+const UNREACHABLE: components['schemas']['ProblemDetail'] = {
+  type: 'about:blank',
+  title: 'Service Unavailable',
+  status: 503,
+  detail: 'Wardroom could not be reached. Try again.',
+}
+
+/**
+ * A request that gets no answer, because Wardroom restarts or the network is gone, ends like one
+ * the backend refused. Every caller handles that; a rejected promise would leave a form locked.
+ */
+const unreachable: Middleware = {
+  onError({ error }) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      // Stopped by the application itself.
+      return undefined
+    }
+    return Response.json(UNREACHABLE, {
+      status: UNREACHABLE.status,
+      headers: { 'Content-Type': 'application/problem+json' },
+    })
+  },
+}
+
 /**
  * The API client. Its types are generated from the committed `openapi.json` (ADR 0027) into
  * `schema.d.ts` by `pnpm run generate`; API types are never written by hand.
@@ -61,4 +85,4 @@ export const api = createClient<paths>({
   // Looked up on every request and not once at start, so the tests can put their mocked backend in place.
   fetch: (request) => globalThis.fetch(request),
 })
-api.use(csrfToken, sessionEnded)
+api.use(csrfToken, sessionEnded, unreachable)

@@ -89,11 +89,12 @@ class PostingService {
      * @param newsgroups       the names of the groups the article is posted to, in their order; untrusted text
      * @param followupTo       the one of them replies are to go to, or {@code null}; untrusted text
      * @param includeSignature whether the signature of the identity is appended
-     * @param messageId        {@code null} at the first attempt; afterwards the Message-ID the failed attempt
-     *                         returned
+     * @param messageId        what {@link #newMessageId} returned, or {@code null} to have one made now
+     * @param retry            whether an attempt with this Message-ID was made before and it is not known how it
+     *                         ended
      */
     record Draft(Long parentId, List<String> newsgroups, String followupTo, String subject, String body,
-                 boolean includeSignature, String messageId) {
+                 boolean includeSignature, String messageId, boolean retry) {
     }
 
     /**
@@ -105,6 +106,27 @@ class PostingService {
      *                        subscribed group and was not stored
      */
     record Posted(Long articleId, Long rootId, String messageId, Long storedInGroupId) {
+    }
+
+    /**
+     * A Message-ID for an article of the owner. The browser asks for it before the first attempt, so that it knows
+     * the article also when no answer to that attempt arrives (spec 009, "Sending and errors").
+     *
+     * @throws GroupNotFoundException      when the group is unknown or not subscribed
+     * @throws PostingNotPossibleException when there is no identity
+     */
+    String newMessageId(long groupId) {
+        SubscribedGroup group = subscribedGroups.find(groupId).orElseThrow(GroupNotFoundException::new);
+        return ArticleComposer.newMessageId(identityOf(group).email());
+    }
+
+    private Identity identityOf(SubscribedGroup group) {
+        Identity identity = postingRepository.findIdentity(group.serverId())
+                .orElseThrow(GroupNotFoundException::new);
+        if (!identity.isSet()) {
+            throw new PostingNotPossibleException("Set your posting identity before you post.");
+        }
+        return identity;
     }
 
     /**
@@ -124,11 +146,7 @@ class PostingService {
             throw new PostingNotPossibleException("This group does not allow posting.");
         }
         checkAgainstGroupList(group.serverId(), newsgroups);
-        Identity identity = postingRepository.findIdentity(group.serverId())
-                .orElseThrow(GroupNotFoundException::new);
-        if (!identity.isSet()) {
-            throw new PostingNotPossibleException("Set your posting identity before you post.");
-        }
+        Identity identity = identityOf(group);
 
         String references = null;
         if (draft.parentId() != null) {
@@ -162,7 +180,7 @@ class PostingService {
         } else if (!ArticleComposer.isOwnMessageId(messageId, identity.email())) {
             throw new FieldValidationException("messageId", "This is not a Message-ID of this server's identity.");
         }
-        boolean retry = draft.messageId() != null;
+        boolean retry = draft.retry() && draft.messageId() != null;
         if (retry) {
             // An earlier attempt was stored; the answer to it did not reach the browser.
             Optional<StoredArticle> stored = postingRepository.findArticle(messageId);
@@ -183,6 +201,20 @@ class PostingService {
 
         send(group, composed, messageId, retry);
 
+        try {
+            return storePost(group, newsgroups, composed, messageId, references, now);
+        } catch (RuntimeException e) {
+            // The server has the article. An error would make the owner send it a second time, so the post counts as
+            // sent; the synchronization brings it like any other article.
+            log.error("An article was posted from group {}, but it could not be stored", groupId, e);
+            return new Posted(null, null, messageId, null);
+        }
+    }
+
+    /** Stores an article that the server has accepted, and has the groups it went to synchronized. */
+    private Posted storePost(SubscribedGroup group, List<String> newsgroups, Composed composed, String messageId,
+            String references, Instant postedAt) {
+        long groupId = group.groupId();
         // The subscribed groups the article went to, in the order of the list.
         List<SubscribedGroup> subscribedTargets = subscribedTargets(group.serverId(), newsgroups);
         if (subscribedTargets.isEmpty()) {
@@ -192,11 +224,9 @@ class PostingService {
             return new Posted(null, null, messageId, null);
         }
         // Where the owner wrote it, when it went there; otherwise the first group the owner reads.
-        long storedInGroupId = toCurrentGroup ? groupId : subscribedTargets.getFirst().groupId();
-        String storedMessageId = messageId;
-        String storedReferences = references;
+        long storedInGroupId = newsgroups.contains(group.name()) ? groupId : subscribedTargets.getFirst().groupId();
         long articleId = transactionOperations.execute(status -> postingRepository.storePostedArticle(
-                storedInGroupId, storedMessageId, composed, storedReferences, now.toEpochMilli()));
+                storedInGroupId, messageId, composed, references, postedAt.toEpochMilli()));
         threads.threadArticle(articleId);
         log.info("Article {} was posted from group {} and is stored with group {} ({} bytes)", articleId, groupId,
                 storedInGroupId, composed.bytes());

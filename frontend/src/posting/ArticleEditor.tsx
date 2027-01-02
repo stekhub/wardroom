@@ -52,6 +52,13 @@ const FAILURE_TITLES: Record<ServerFailure, string> = {
   UNREACHABLE: 'The server could not be reached',
 }
 
+const OUTCOME_UNKNOWN = 'It is not known whether your post was sent'
+
+const SAME_ARTICLE = '"Try again" sends the same article, which cannot appear twice.'
+
+const EARLIER_VERSION =
+  'The earlier version may have been sent. "Send" sends this one as a new post, so both can appear. Look for the earlier one in the group first.'
+
 /** A post that is stored with the group it was written in. */
 export interface PostedHere {
   articleId: number
@@ -155,7 +162,7 @@ function Editor({
   const [includeSignature, setIncludeSignature] = useState(true)
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<PostingFailure | null>(null)
-  /** The draft of the attempt that failed; trying again sends exactly this one. */
+  /** The draft of the attempt that failed; trying again is offered while it is unchanged. */
   const [failedDraft, setFailedDraft] = useState<ArticleDraft | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [confirmingDiscard, setConfirmingDiscard] = useState(false)
@@ -206,9 +213,23 @@ function Editor({
     }
   }, [])
 
-  async function send(draft: ArticleDraft) {
+  const draft: ArticleDraft = {
+    parentId,
+    newsgroups: groups,
+    followupTo,
+    subject,
+    body: text,
+    includeSignature,
+  }
+  const draftUnchanged =
+    failedDraft !== null && JSON.stringify(draft) === JSON.stringify(failedDraft)
+
+  async function send() {
+    // Only exactly the same article keeps its Message-ID: with a changed one, the server could
+    // refuse the text that is shown here because it has the earlier one.
+    const earlierMessageId = draftUnchanged ? (failure?.unknownMessageId ?? null) : null
     setSending(true)
-    const result = await postArticle(groupId, draft)
+    const result = await postArticle(groupId, draft, earlierMessageId)
     setSending(false)
     if ('posted' in result) {
       guarded.current = false
@@ -237,7 +258,7 @@ function Editor({
       return
     }
     setFailure(result.failure)
-    setFailedDraft(result.failure.serverFailure === null ? null : draft)
+    setFailedDraft(draft)
     setFieldErrors(
       Object.fromEntries(result.failure.fields.map(({ field, message }) => [field, message])),
     )
@@ -253,26 +274,10 @@ function Editor({
       found.body = 'Enter a text.'
     }
     setFieldErrors(found)
-    setFailure(null)
-    setFailedDraft(null)
     if (Object.keys(found).length > 0) {
       return
     }
-    void send({
-      parentId,
-      newsgroups: groups,
-      followupTo,
-      subject,
-      body: text,
-      includeSignature,
-      messageId: null,
-    })
-  }
-
-  function tryAgain() {
-    if (failedDraft !== null && failure !== null) {
-      void send({ ...failedDraft, messageId: failure.messageId })
-    }
+    void send()
   }
 
   function cancel() {
@@ -285,6 +290,7 @@ function Editor({
 
   const leaving = blocker.state === 'blocked'
   const serverFailure = failure?.serverFailure ?? null
+  const outcomeUnknown = (failure?.unknownMessageId ?? null) !== null
   const toCurrentGroup = groups.includes(groupName)
   const subscribedNames = subscriptions.data?.map((subscription) => subscription.name)
   // Unknown while the subscriptions load; then nothing is said.
@@ -378,19 +384,29 @@ function Editor({
           Your post is sent to the moderator and appears after approval
         </p>
       )}
-      {failure !== null && serverFailure === null && failure.fields.length === 0 && (
-        <p role="alert" className="text-sm text-destructive">
-          {failure.message}
-        </p>
-      )}
-      {failure !== null && serverFailure !== null && (
+      {failure !== null &&
+        serverFailure === null &&
+        !outcomeUnknown &&
+        failure.fields.length === 0 && (
+          <p role="alert" className="text-sm text-destructive">
+            {failure.message}
+          </p>
+        )}
+      {failure !== null && (serverFailure !== null || outcomeUnknown) && (
         <Alert variant="destructive">
           <TriangleAlert />
-          <AlertTitle>{FAILURE_TITLES[serverFailure]}</AlertTitle>
+          <AlertTitle>
+            {serverFailure === null ? OUTCOME_UNKNOWN : FAILURE_TITLES[serverFailure]}
+          </AlertTitle>
           <AlertDescription>
             {/* The message comes from the server and is shown as text only. */}
-            {serverFailure !== 'UNREACHABLE' && <p className="break-words">{failure.message}</p>}
-            {HINTS[serverFailure] !== null && <p>{HINTS[serverFailure]}</p>}
+            {serverFailure !== null && serverFailure !== 'UNREACHABLE' && (
+              <p className="break-words">{failure.message}</p>
+            )}
+            {serverFailure !== null && HINTS[serverFailure] !== null && (
+              <p>{HINTS[serverFailure]}</p>
+            )}
+            {outcomeUnknown && <p>{draftUnchanged ? SAME_ARTICLE : EARLIER_VERSION}</p>}
             {(serverFailure === 'AUTH_REQUIRED' || serverFailure === 'POSTING_NOT_ALLOWED') && (
               <p>
                 <Link to="/settings/server" className="font-medium underline underline-offset-4">
@@ -398,17 +414,19 @@ function Editor({
                 </Link>
               </p>
             )}
-            <div className="mt-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={sending}
-                onClick={tryAgain}
-              >
-                Try again
-              </Button>
-            </div>
+            {draftUnchanged && (
+              <div className="mt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={sending}
+                  onClick={() => void send()}
+                >
+                  Try again
+                </Button>
+              </div>
+            )}
           </AlertDescription>
         </Alert>
       )}

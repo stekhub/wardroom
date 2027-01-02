@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -356,7 +357,7 @@ class PostingTest {
         assertThat(failed).hasStatus(HttpStatus.BAD_GATEWAY);
         String messageId = body(failed).get("messageId").asString();
 
-        post(draftTo(newsgroups, "example.other", null, "Hello", "Text", messageId));
+        post(again(draftTo(newsgroups, "example.other", null, "Hello", "Text", messageId)));
 
         assertThat(mockServer.postedArticles()).hasSize(2).allSatisfy(article -> assertThat(article)
                 .contains("Message-ID: " + messageId + "\r\n")
@@ -450,25 +451,27 @@ class PostingTest {
     }
 
     @Test
-    void tryingAgainSendsTheSameMessageIdAndADuplicateCountsAsSuccess() {
-        mockServer.on("POST").once(MockReply.article("340 Send the article", "441 Try again later"))
+    void aRetryAfterAnUnknownOutcomeSendsTheSameMessageIdAndADuplicateCountsAsSuccess() {
+        mockServer.on("POST").once(MockReply.drop())
                 .once(MockReply.article("340 Send the article", "441 435 Duplicate article"));
-        MvcTestResult failed = postTo(groupId, draft(null, "Hello", "Text", false, null));
+        String messageId = newMessageId();
+        MvcTestResult failed = postTo(groupId, draft(null, "Hello", "Text", false, messageId));
         assertThat(failed).hasStatus(HttpStatus.BAD_GATEWAY);
-        String messageId = body(failed).get("messageId").asString();
+        assertThat(body(failed).get("type").asString()).isEqualTo("UNREACHABLE");
+        assertThat(body(failed).get("messageId").asString()).isEqualTo(messageId);
 
         // The second attempt is refused as a duplicate: the server has the article of the first one.
-        JsonNode posted = post(draft(null, "Hello", "Text", false, messageId));
+        JsonNode posted = post(again(draft(null, "Hello", "Text", false, messageId)));
 
         assertThat(posted.get("messageId").asString()).isEqualTo(messageId);
-        assertThat(mockServer.postedArticles()).hasSize(2).allSatisfy(
+        assertThat(mockServer.postedArticles()).singleElement().satisfies(
                 article -> assertThat(article).contains("Message-ID: " + messageId + "\r\n"));
         assertThat(storedArticle(messageId).getId()).isEqualTo(posted.get("articleId").asInt());
 
         // An attempt for an article that is stored posts nothing and returns the article.
-        JsonNode again = post(draft(null, "Hello", "Text", false, messageId));
+        JsonNode again = post(again(draft(null, "Hello", "Text", false, messageId)));
         assertThat(again).isEqualTo(posted);
-        assertThat(mockServer.postedArticles()).hasSize(2);
+        assertThat(mockServer.postedArticles()).hasSize(1);
         assertThat(database.fetchCount(ARTICLE)).isEqualTo(1);
     }
 
@@ -476,10 +479,24 @@ class PostingTest {
     void aDuplicateAtTheFirstAttemptIsAFailure() {
         mockServer.on("POST").reply(MockReply.article("340 Send the article", "441 435 Duplicate article"));
 
-        MvcTestResult failed = postTo(groupId, draft(null, "Hello", "Text", false, null));
+        for (String messageId : Arrays.asList(null, newMessageId())) {
+            MvcTestResult failed = postTo(groupId, draft(null, "Hello", "Text", false, messageId));
 
-        assertThat(failed).hasStatus(HttpStatus.BAD_GATEWAY);
-        assertThat(body(failed).get("type").asString()).isEqualTo("POSTING_FAILED");
+            assertThat(failed).hasStatus(HttpStatus.BAD_GATEWAY);
+            assertThat(body(failed).get("type").asString()).isEqualTo("POSTING_FAILED");
+        }
+        assertThat(database.fetchCount(ARTICLE)).isZero();
+    }
+
+    @Test
+    void aMessageIdIsCreatedForASubscribedGroupOnceThereIsAnIdentity() {
+        assertThat(newMessageId()).matches("<[A-Za-z0-9]{20}@news\\.example\\.org>").isNotEqualTo(newMessageId());
+        int notSubscribedGroupId = group("example.unsubscribed", "ALLOWED");
+        assertThat(browser.post("/api/groups/" + notSubscribedGroupId + "/message-ids"))
+                .hasStatus(HttpStatus.NOT_FOUND);
+
+        database.update(NNTP_SERVER).setNull(NNTP_SERVER.POSTING_NAME).setNull(NNTP_SERVER.POSTING_EMAIL).execute();
+        assertThat(browser.post("/api/groups/" + groupId + "/message-ids")).hasStatus(HttpStatus.CONFLICT);
     }
 
     // The life of the post
@@ -525,6 +542,60 @@ class PostingTest {
 
         assertThat(browser.delete("/api/groups/" + groupId + "/subscription")).hasStatus(HttpStatus.NO_CONTENT);
         assertThat(database.fetchCount(ARTICLE)).isZero();
+    }
+
+    @Test
+    void aPostToTwoGroupsGoesWithTheSecondOneThatIsUnsubscribed() {
+        int otherGroupId = subscribedGroup("example.other", "ALLOWED");
+        assertThat(postTo(groupId, draftTo(List.of("example.talk", "example.other"), null, null, "Both", "Text", null)))
+                .hasStatus(HttpStatus.CREATED);
+        // The synchronization of both groups found the article.
+        int articleId = database.select(ARTICLE.ID).from(ARTICLE).fetchSingle(ARTICLE.ID);
+        for (int locatedInGroupId : List.of(groupId, otherGroupId)) {
+            database.insertInto(ARTICLE_LOCATION)
+                    .set(ARTICLE_LOCATION.NEWSGROUP_ID, locatedInGroupId)
+                    .set(ARTICLE_LOCATION.ARTICLE_NUMBER, 7L)
+                    .set(ARTICLE_LOCATION.ARTICLE_ID, articleId)
+                    .execute();
+        }
+        TestThreadSummaries.rebuild(database);
+
+        assertThat(browser.delete("/api/groups/" + groupId + "/subscription")).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(database.fetchCount(ARTICLE)).as("the other group still has it").isEqualTo(1);
+        assertThat(browser.delete("/api/groups/" + otherGroupId + "/subscription")).hasStatus(HttpStatus.NO_CONTENT);
+
+        assertThat(database.fetchCount(ARTICLE)).isZero();
+        assertThat(browser.put("/api/groups/" + groupId + "/subscription")).hasStatus(HttpStatus.NO_CONTENT);
+    }
+
+    @Test
+    void aPostThatTheServerTookButThatCannotBeStoredCountsAsSent() {
+        database.execute("CREATE TRIGGER refuse_article BEFORE INSERT ON article "
+                + "BEGIN SELECT RAISE(ABORT, 'the database is locked'); END");
+        MvcTestResult result;
+        try {
+            result = postTo(groupId, draft(null, "Hello", "Text", false, null));
+        } finally {
+            database.execute("DROP TRIGGER refuse_article");
+        }
+
+        assertThat(result).as("an error would make the owner send it twice").hasStatus(HttpStatus.CREATED);
+        JsonNode posted = body(result);
+        assertThat(posted.get("messageId").asString()).startsWith("<");
+        assertThat(posted.get("articleId").isNull()).isTrue();
+        assertThat(posted.get("storedInGroupId").isNull()).isTrue();
+        assertThat(database.fetchCount(ARTICLE)).isZero();
+    }
+
+    private String newMessageId() {
+        MvcTestResult result = browser.post("/api/groups/" + groupId + "/message-ids");
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        return body(result).get("messageId").asString();
+    }
+
+    /** The draft as it is sent when it is not known how the attempt before ended. */
+    private static String again(String draft) {
+        return draft.substring(0, draft.lastIndexOf('}')) + ",\"retry\":true}";
     }
 
     private JsonNode post(String draft) {

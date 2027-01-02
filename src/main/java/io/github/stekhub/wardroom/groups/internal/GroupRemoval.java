@@ -76,18 +76,35 @@ class GroupRemoval {
         }
     }
 
+    /**
+     * Removes the groups until none is left. Removing one can leave work in another: a post of the owner that went
+     * to two groups loses its last location with the second one, and then belongs to the group it was posted from,
+     * which was already done.
+     */
     private void removeUnsubscribedGroups() {
-        for (long groupId : subscriptionRepository.findGroupsBeingRemoved()) {
-            long startedAt = System.currentTimeMillis();
-            int removedArticles = 0;
-            int removedInBatch;
-            do {
-                removedInBatch = removeBatch(groupId);
-                removedArticles += Math.max(removedInBatch, 0);
-            } while (removedInBatch >= 0);
-            log.info("The articles of the unsubscribed group {} were removed: {} articles in {} ms", groupId,
-                    removedArticles, System.currentTimeMillis() - startedAt);
+        boolean removedSomething = true;
+        while (removedSomething) {
+            removedSomething = false;
+            for (long groupId : subscriptionRepository.findGroupsBeingRemoved()) {
+                removedSomething |= removeGroup(groupId);
+            }
         }
+    }
+
+    /** @return whether there was something to remove */
+    private boolean removeGroup(long groupId) {
+        long startedAt = System.currentTimeMillis();
+        int batches = 0;
+        int removedArticles = 0;
+        int removedInBatch = removeBatch(groupId);
+        while (removedInBatch >= 0) {
+            batches++;
+            removedArticles += removedInBatch;
+            removedInBatch = removeBatch(groupId);
+        }
+        log.info("The articles of the unsubscribed group {} were removed: {} articles in {} ms", groupId,
+                removedArticles, System.currentTimeMillis() - startedAt);
+        return batches > 0;
     }
 
     /**

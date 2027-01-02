@@ -68,7 +68,7 @@
             "type" : [ "boolean", "null" ]
           },
           "messageId" : {
-            "description" : "Null at the first attempt; afterwards the messageId of the failed attempt, so that trying again cannot create a second article",
+            "description" : "A messageId that was created for this article; null to have one created now",
             "type" : [ "string", "null" ]
           },
           "newsgroups" : {
@@ -82,6 +82,10 @@
             "description" : "The article that is answered; null for a new discussion",
             "format" : "int64",
             "type" : [ "integer", "null" ]
+          },
+          "retry" : {
+            "description" : "Whether an attempt with this messageId was made before and it is not known how it ended. When the server has the article then, that counts as sent. False when absent",
+            "type" : [ "boolean", "null" ]
           },
           "subject" : {
             "type" : [ "string", "null" ]
@@ -370,6 +374,15 @@
           }
         },
         "required" : [ "secondFactorRequired" ],
+        "type" : "object"
+      },
+      "NewMessageId" : {
+        "properties" : {
+          "messageId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "messageId" ],
         "type" : "object"
       },
       "NewestArticle" : {
@@ -1937,7 +1950,7 @@
                 }
               }
             },
-            "description" : "The server did not take the article. The type is POSTING_NOT_ALLOWED, AUTH_REQUIRED, POSTING_FAILED or UNREACHABLE, the detail is the message of the server, and messageId is what to try again with"
+            "description" : "The server did not take the article. The type is POSTING_NOT_ALLOWED, AUTH_REQUIRED, POSTING_FAILED or UNREACHABLE, the detail is the message of the server, and messageId is the one of the attempt"
           }
         },
         "summary" : "Posts a new discussion or a reply from a subscribed group",
@@ -2061,6 +2074,54 @@
         },
         "summary" : "Marks all articles of the group as read",
         "tags" : [ "Subscriptions" ]
+      }
+    },
+    "/api/groups/{groupId}/message-ids" : {
+      "post" : {
+        "operationId" : "createMessageId",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "groupId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NewMessageId"
+                }
+              }
+            },
+            "description" : "The Message-ID; nothing is stored"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No group has this ID, or the group is not subscribed"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No posting identity is set"
+          }
+        },
+        "summary" : "Creates a Message-ID for an article that is going to be posted",
+        "tags" : [ "Posting" ]
       }
     },
     "/api/groups/{groupId}/ranges/{rangeId}/extend" : {

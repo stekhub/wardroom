@@ -8,6 +8,7 @@ import { problemMessage, UNEXPECTED_ERROR } from '@/api/problem'
 import { Button } from '@/components/ui/button'
 import type { Subscription } from '@/groups/subscriptionState'
 import { cn } from '@/lib/utils'
+import { afterDraft } from '@/posting/draftGuard'
 import { type OpenAt, ThreadRows } from '@/threads/ThreadRows'
 import { DEFAULT_SORT, fetchThreadPage, type Sort, useThreadList } from '@/threads/threadState'
 import { useClassicView } from '@/view/viewSetting'
@@ -131,7 +132,15 @@ export function ThreadList({
       )}
       {changedCount > 0 && (
         <div className="sticky top-2 z-10 mb-3 flex justify-center">
-          <Button type="button" size="sm" className="shadow-md" onClick={() => void showNew()}>
+          <Button
+            type="button"
+            size="sm"
+            className="shadow-md"
+            onClick={() => {
+              // In the classic view the article pane goes while the list loads, and a reply with it.
+              afterDraft(() => void showNew())
+            }}
+          >
             {COUNT.format(changedCount)} new {changedCount === 1 ? 'discussion' : 'discussions'} ·
             show
           </Button>

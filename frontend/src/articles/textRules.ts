@@ -151,6 +151,13 @@ const LINK_START = /https?:\/\//gi
 /** An address in angle brackets may be broken over this many lines. */
 const MAX_LINES_IN_BRACKETS = 5
 
+const UP_TO_CLOSING_BRACKET = /([^<>"]*)>/y
+
+/** The scheme and the host of an address that goes on after them. */
+const HOST_WITH_PATH = /https?:\/\/[^\s<>"/?#\\]*(?=[/?#\\])/iy
+
+const ADDRESS = /[^\s<>"]*/y
+
 const TRAILING_PUNCTUATION = '.,;:!?\'"'
 const BRACKETS: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
 
@@ -191,12 +198,10 @@ export function findLinks(text: string): TextSegment[] {
 
 /** The address between `<` and `>`, when it is broken over lines and nothing else is in between. */
 function bracketedLink(text: string, start: number): { url: string; end: number } | null {
-  const close = text.indexOf('>', start)
-  if (close < 0) {
-    return null
-  }
-  const inner = text.slice(start, close)
-  if (!inner.includes('\n') || /[<"]/.test(inner)) {
+  // Looks no further than the next bracket or quote: an article can have many "<http://".
+  UP_TO_CLOSING_BRACKET.lastIndex = start
+  const inner = UP_TO_CLOSING_BRACKET.exec(text)?.[1]
+  if (inner?.includes('\n') !== true) {
     return null
   }
   const parts = inner.split('\n').map((part) => part.trim())
@@ -207,31 +212,44 @@ function bracketedLink(text: string, start: number): { url: string; end: number 
     return null
   }
   const url = parts.join('')
-  return openableUrl(url) === null ? null : { url, end: close }
+  return openableUrl(url) === null ? null : { url, end: start + inner.length }
 }
 
+/**
+ * The address that starts here and runs to the next character that cannot be part of it. The work
+ * grows with the length of the text only, whatever is in it: an article is untrusted, and one with
+ * many brackets or many addresses that lead nowhere must not hold up the browser.
+ */
 function bareLink(text: string, start: number): { url: string; end: number } | null {
-  let end = start
-  while (end < text.length && !/[\s<>"]/.test(text[end] ?? '')) {
-    end++
+  HOST_WITH_PATH.lastIndex = start
+  const host = HOST_WITH_PATH.exec(text)?.[0]
+  if (host !== undefined && openableUrl(host) === null) {
+    return null
   }
-  let url = text.slice(start, end)
-  for (;;) {
-    const last = url.at(-1) ?? ''
+  ADDRESS.lastIndex = start
+  const address = ADDRESS.exec(text)?.[0] ?? ''
+  const counts = new Map<string, number>()
+  for (const character of address) {
+    if ('()[]{}'.includes(character)) {
+      counts.set(character, (counts.get(character) ?? 0) + 1)
+    }
+  }
+  let length = address.length
+  for (; length > 0; length--) {
+    const last = address[length - 1] ?? ''
     const opening = BRACKETS[last]
-    if (TRAILING_PUNCTUATION.includes(last) && last !== '') {
-      url = url.slice(0, -1)
-    } else if (opening !== undefined && count(url, opening) < count(url, last)) {
-      url = url.slice(0, -1)
-    } else {
+    if (opening !== undefined) {
+      const closed = counts.get(last) ?? 0
+      if ((counts.get(opening) ?? 0) >= closed) {
+        break
+      }
+      counts.set(last, closed - 1)
+    } else if (!TRAILING_PUNCTUATION.includes(last)) {
       break
     }
   }
-  return openableUrl(url) === null ? null : { url, end: start + url.length }
-}
-
-function count(text: string, character: string): number {
-  return text.split(character).length - 1
+  const url = address.slice(0, length)
+  return openableUrl(url) === null ? null : { url, end: start + length }
 }
 
 /** The address of the leaving page for a link in an article. */

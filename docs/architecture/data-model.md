@@ -224,7 +224,7 @@ Instance-wide settings as key-value pairs, editable on the settings page.
 
 Two keys are not settings and are not shown on the settings page:
 
-- `app.version`: the version of Wardroom that used the database last. Wardroom writes it at every start and uses it to name the backup before an update ([ADR 0032](decisions/0032-application-version-in-backup-names.md)).
+- `app.version`: the version of Wardroom that used the database last. Wardroom writes it at every start and uses it to name the backup before an update ([ADR 0032](decisions/0032-application-version-in-backup-names.md)). While an update is not finished, `(unfinished update from schema N)` follows the version. A start that finds this uses the backup that exists and writes no other one, so an update that fails again and again does not fill the disk.
 - `update.dismissed_version`: the version whose update hint the owner dismissed, for example `1.1.0`. It has no default ([spec 025](../specs/025-update-hint/spec.md)).
 
 ## Lifecycle rules

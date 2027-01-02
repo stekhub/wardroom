@@ -1,8 +1,7 @@
-import { useEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ArticleCard } from '@/articles/ArticleCard'
 import { articleAddress } from '@/articles/articleAddress'
-import { Button } from '@/components/ui/button'
+import { MoreButton } from '@/components/MoreButton'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PageHeader } from '@/pages/PageHeader'
 import { ReadingColumn } from '@/pages/ReadingColumn'
@@ -63,28 +62,6 @@ export function SearchPage() {
 
 function Results({ query, groupId }: { query: string; groupId: number | null }) {
   const results = useSearchResults(query, groupId)
-  const { fetchNextPage, hasNextPage, isFetchingNextPage } = results
-  const moreButton = useRef<HTMLButtonElement | null>(null)
-
-  // More results are loaded when the end of the list scrolls into view, as in the thread list.
-  useEffect(() => {
-    const button = moreButton.current
-    if (button === null || !hasNextPage || typeof IntersectionObserver === 'undefined') {
-      return
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting) && !isFetchingNextPage) {
-          void fetchNextPage()
-        }
-      },
-      { rootMargin: '400px' },
-    )
-    observer.observe(button)
-    return () => {
-      observer.disconnect()
-    }
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage])
 
   if (results.data === undefined) {
     if (results.error !== null && !results.isFetching) {
@@ -125,17 +102,9 @@ function Results({ query, groupId }: { query: string; groupId: number | null }) 
           </li>
         ))}
       </ul>
-      {hasNextPage && (
-        <div className="mt-6 flex justify-center">
-          <Button
-            ref={moreButton}
-            type="button"
-            variant="outline"
-            disabled={isFetchingNextPage}
-            onClick={() => void fetchNextPage()}
-          >
-            {isFetchingNextPage ? 'Loading…' : 'Show more results'}
-          </Button>
+      {results.hasNextPage && (
+        <div className="mt-6">
+          <MoreButton list={results} label="Show more results" />
         </div>
       )}
     </>
