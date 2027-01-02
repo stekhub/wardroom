@@ -43,7 +43,22 @@ class SubscriptionService {
      * @throws GroupBeingRemovedException  when the group was unsubscribed and its articles are not removed yet
      */
     void subscribe(long groupId) {
-        boolean added = Boolean.TRUE.equals(transactionOperations.execute(status -> {
+        boolean added;
+        try {
+            added = addSubscription(groupId);
+        } catch (GroupBeingRemovedException e) {
+            // A removal that ended with an error would otherwise wait for the next unsubscribe or start.
+            groupRemoval.removeSoon();
+            throw e;
+        }
+        if (added) {
+            log.info("The group {} was subscribed", groupId);
+            groupSynchronization.groupSubscribed(groupId);
+        }
+    }
+
+    private boolean addSubscription(long groupId) {
+        return Boolean.TRUE.equals(transactionOperations.execute(status -> {
             GroupState groupState = subscriptionRepository.findGroupState(groupId)
                     .orElseThrow(GroupNotFoundException::new);
             if (groupState.subscribed()) {
@@ -59,10 +74,6 @@ class SubscriptionService {
             subscriptionRepository.subscribe(groupId);
             return true;
         }));
-        if (added) {
-            log.info("The group {} was subscribed", groupId);
-            groupSynchronization.groupSubscribed(groupId);
-        }
     }
 
     /**

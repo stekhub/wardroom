@@ -14,6 +14,7 @@ import { App } from '@/App'
 import type { components } from '@/api/schema'
 import {
   backendLoggedIn,
+  backendLoggedOut,
   problem,
   testGroup,
   testSubscription,
@@ -30,6 +31,11 @@ type ArticleDraft = components['schemas']['ArticleDraft']
 
 const JANE: PostingIdentity = { name: 'Jane Doe', email: 'jane@example.org', signature: null }
 const MESSAGE_ID = '<abcdefghijklmnopqrst@example.org>'
+
+/** The Message-IDs the backend creates, in their order from 1. */
+function messageIdOf(number: number) {
+  return `<message-id-number-${String(number)}@example.org>`
+}
 
 function openAt(path: string) {
   window.history.replaceState(null, '', path)
@@ -62,6 +68,7 @@ function backendForPosting(start: Start = {}) {
     articles: start.articles ?? [testThreadArticle(31, null, 0)],
     storedIdentities: [] as unknown[],
     drafts: [] as ArticleDraft[],
+    createdMessageIds: 0,
     threadRequests: 0,
     groupSearches: [] as string[],
   }
@@ -114,6 +121,10 @@ function backendForPosting(start: Start = {}) {
       state.storedIdentities.push(identity)
       state.identity = identity
       return HttpResponse.json(identity)
+    }),
+    http.post('/api/groups/:groupId/message-ids', () => {
+      state.createdMessageIds++
+      return HttpResponse.json({ messageId: messageIdOf(state.createdMessageIds) }, { status: 201 })
     }),
     http.post('/api/groups/:groupId/articles', async ({ request }) => {
       const draft = (await request.json()) as ArticleDraft
@@ -268,7 +279,8 @@ test('a new discussion is sent from its own page and leads to its thread', async
       subject: 'Hello 🙂',
       body: 'First\nSecond',
       includeSignature: false,
-      messageId: null,
+      messageId: messageIdOf(1),
+      retry: false,
     },
   ])
 })
@@ -327,7 +339,8 @@ test('a reply starts with the quoted text of the article, without its signature'
       subject: 'Re: Hello',
       body: 'Ada Lovelace wrote:\n> First line\n> Second line\n\nMy answer',
       includeSignature: true,
-      messageId: null,
+      messageId: messageIdOf(1),
+      retry: false,
     },
   ])
   // The thread is asked for again, so the reply appears in it.
@@ -541,13 +554,14 @@ test('a post the server does not take shows its message and a hint for each kind
   await userEvent.click(editor.getByRole('button', { name: 'Try again' }))
   expect(await screen.findByText('Your post was sent')).toBeVisible()
 
-  // The first attempt has no Message-ID; every further one sends the one of the failed attempt.
-  expect(backend.drafts.map((draft) => draft.messageId)).toEqual([
-    null,
-    MESSAGE_ID,
-    MESSAGE_ID,
-    MESSAGE_ID,
-    MESSAGE_ID,
+  // A clear refusal is followed by a new Message-ID. Nobody knows what became of the fourth
+  // attempt, so the fifth one sends the same article again.
+  expect(backend.drafts.map((draft) => [draft.messageId, draft.retry])).toEqual([
+    [messageIdOf(1), false],
+    [messageIdOf(2), false],
+    [messageIdOf(3), false],
+    [messageIdOf(4), false],
+    [messageIdOf(4), true],
   ])
 })
 
@@ -864,4 +878,188 @@ test('a group the backend refuses is named at the list of groups', async () => {
 
   expect(await editor.findByText('The server has no group example.gone.')).toBeVisible()
   expect(editor.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+})
+
+test('a post without an answer can be sent again without appearing twice, until it is changed', async () => {
+  const backend = backendForPosting()
+  server.use(
+    http.post('/api/groups/:groupId/articles', async ({ request }) => {
+      backend.drafts.push((await request.json()) as ArticleDraft)
+      return HttpResponse.error()
+    }),
+  )
+  openAt('/groups/5/threads/31')
+  const editor = await openReply()
+  const text = editor.getByRole('textbox', { name: 'Text' })
+  await userEvent.type(text, 'My answer')
+  await userEvent.click(editor.getByRole('button', { name: 'Send' }))
+
+  expect(await editor.findByRole('alert')).toHaveTextContent(/not known whether your post was sent/)
+  expect(editor.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+  await userEvent.click(editor.getByRole('button', { name: 'Try again' }))
+  await waitFor(() => {
+    expect(editor.getByRole('button', { name: 'Send' })).toBeEnabled()
+  })
+
+  // A changed text is another article. The owner is told about the earlier one first.
+  await userEvent.type(text, '!')
+  expect(editor.getByRole('alert')).toHaveTextContent(/The earlier version may have been sent/)
+  expect(editor.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  await userEvent.click(editor.getByRole('button', { name: 'Send' }))
+  await waitFor(() => {
+    expect(backend.drafts).toHaveLength(3)
+  })
+  expect(backend.drafts.map((draft) => [draft.messageId, draft.retry])).toEqual([
+    [messageIdOf(1), false],
+    [messageIdOf(1), true],
+    [messageIdOf(2), false],
+  ])
+  expect(backend.drafts[2]?.body).toContain('My answer!')
+})
+
+test('a session that ends after an unknown outcome does not lead to a second article', async () => {
+  const backend = backendForPosting()
+  const answers = [
+    HttpResponse.error(),
+    problem(401, 'Log in to use this endpoint.'),
+    HttpResponse.json(
+      { articleId: 90, rootId: 31, messageId: MESSAGE_ID, storedInGroupId: 5 },
+      { status: 201 },
+    ),
+  ]
+  server.use(
+    http.post('/api/groups/:groupId/articles', async ({ request }) => {
+      backend.drafts.push((await request.json()) as ArticleDraft)
+      return answers.shift() ?? HttpResponse.error()
+    }),
+  )
+  openAt('/groups/5/threads/31')
+  const editor = await openReply()
+  await userEvent.click(editor.getByRole('button', { name: 'Send' }))
+  const tryAgain = await editor.findByRole('button', { name: 'Try again' })
+  await userEvent.click(tryAgain)
+  await waitFor(() => {
+    expect(backend.drafts).toHaveLength(2)
+    expect(tryAgain).toBeEnabled()
+  })
+  await userEvent.click(editor.getByRole('button', { name: 'Try again' }))
+
+  expect(await screen.findByText('Your post was sent')).toBeVisible()
+  expect(backend.drafts.map((draft) => [draft.messageId, draft.retry])).toEqual([
+    [messageIdOf(1), false],
+    [messageIdOf(1), true],
+    [messageIdOf(1), true],
+  ])
+})
+
+test('without a Message-ID nothing is sent, and "Send" works again', async () => {
+  const backend = backendForPosting()
+  server.use(http.post('/api/groups/:groupId/message-ids', () => HttpResponse.error()))
+  openAt('/groups/5/threads/31')
+  const editor = await openReply()
+  await userEvent.click(editor.getByRole('button', { name: 'Send' }))
+
+  expect(await editor.findByText('Wardroom could not be reached. Try again.')).toBeVisible()
+  expect(editor.getByRole('button', { name: 'Send' })).toBeEnabled()
+  expect(backend.drafts).toEqual([])
+})
+
+test('an email address changed after an unknown outcome is explained', async () => {
+  backendForPosting()
+  const answers = [
+    refusal('UNREACHABLE', 'Connection refused'),
+    HttpResponse.json(
+      {
+        type: 'about:blank',
+        title: 'Bad Request',
+        status: 400,
+        detail: 'Invalid.',
+        errors: [{ field: 'messageId', message: 'This is not a Message-ID of this identity.' }],
+      },
+      { status: 400, headers: { 'Content-Type': 'application/problem+json' } },
+    ),
+  ]
+  server.use(
+    http.post('/api/groups/:groupId/articles', () => answers.shift() ?? HttpResponse.error()),
+  )
+  openAt('/groups/5/threads/31')
+  const editor = await openReply()
+  await userEvent.click(editor.getByRole('button', { name: 'Send' }))
+  await userEvent.click(await editor.findByRole('button', { name: 'Try again' }))
+
+  expect(await editor.findByText(/Your email address was changed/)).toBeVisible()
+})
+
+test('ignoring the author a reply is written to asks before the draft is discarded', async () => {
+  backendForPosting({
+    articles: [testThreadArticle(31, null, 0), testThreadArticle(32, 31, 1)],
+  })
+  const rules: unknown[] = []
+  server.use(
+    http.post('/api/ignore-rules', async ({ request }) => {
+      rules.push(await request.json())
+      return HttpResponse.json(
+        { id: 1, kind: 'AUTHOR', label: 'Ada', createdAt: '2026-01-01T00:00:00Z' },
+        { status: 201 },
+      )
+    }),
+  )
+  openAt('/groups/5/threads/31')
+  const [reply] = await screen.findAllByRole('button', { name: 'Reply' })
+  if (reply === undefined) {
+    throw new Error('No article can be answered')
+  }
+  await userEvent.click(reply)
+  const editor = within(await screen.findByRole('form', { name: 'Reply' }))
+  await editor.findByRole('textbox', { name: 'Text' })
+  await userEvent.type(editor.getByRole('textbox', { name: 'Text' }), 'My answer')
+
+  async function ignoreTheAuthor() {
+    const [, second] = screen.getAllByRole('button', { name: 'More actions' })
+    if (second === undefined) {
+      throw new Error('The page has fewer than two articles')
+    }
+    await userEvent.click(second)
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Ignore author' }))
+    return within(await screen.findByRole('alertdialog'))
+  }
+  await userEvent.click((await ignoreTheAuthor()).getByRole('button', { name: 'Keep writing' }))
+  expect(rules).toEqual([])
+  expect(editor.getByRole<HTMLTextAreaElement>('textbox', { name: 'Text' }).value).toContain(
+    'My answer',
+  )
+
+  await userEvent.click((await ignoreTheAuthor()).getByRole('button', { name: 'Discard' }))
+  await waitFor(() => {
+    expect(screen.queryByRole('form', { name: 'Reply' })).not.toBeInTheDocument()
+  })
+  expect(rules).toHaveLength(1)
+})
+
+test('a draft is there again when the session ended while it was written', async () => {
+  backendForPosting()
+  openAt('/groups/5/threads/31')
+  const editor = await openReply()
+  await userEvent.type(editor.getByRole('textbox', { name: 'Text' }), 'My answer')
+
+  backendLoggedOut()
+  server.use(http.post('/api/groups/:groupId/articles', () => problem(401, 'Log in.')))
+  await userEvent.click(editor.getByRole('button', { name: 'Send' }))
+  expect(await screen.findByRole('heading', { name: 'Log in' })).toBeVisible()
+  expect(screen.queryByRole('textbox', { name: 'Text' })).not.toBeInTheDocument()
+
+  server.use(
+    http.post('/api/auth/login', () => {
+      server.use(http.get('/api/auth/me', () => HttpResponse.json({ username: 'owner' })))
+      return new HttpResponse(null, { status: 204 })
+    }),
+  )
+  await userEvent.type(screen.getByLabelText('Username'), 'owner')
+  await userEvent.type(screen.getByLabelText('Password'), 'correct horse battery')
+  await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
+
+  expect(
+    (await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Text' })).value,
+  ).toContain('My answer')
+  expect(screen.queryByRole('heading', { name: 'Log in' })).not.toBeInTheDocument()
 })

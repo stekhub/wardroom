@@ -152,6 +152,7 @@ const AskBeforeLeaving = createContext<(target: URL) => void>(() => undefined)
  */
 function LinkedText({ text }: { text: string }) {
   const ask = useContext(AskBeforeLeaving)
+  const segments = useMemo(() => findLinks(text), [text])
   const askInPlace = (event: MouseEvent, url: string) => {
     const target = openableUrl(url)
     const plainClick =
@@ -163,7 +164,7 @@ function LinkedText({ text }: { text: string }) {
   }
   return (
     <>
-      {findLinks(text).map((segment, index) =>
+      {segments.map((segment, index) =>
         segment.kind === 'text' ? (
           segment.text
         ) : (

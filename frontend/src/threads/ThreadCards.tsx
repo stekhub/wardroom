@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router'
-import { Button } from '@/components/ui/button'
+import { MoreButton } from '@/components/MoreButton'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
 import { UNEXPECTED_ERROR } from '@/api/problem'
@@ -35,8 +35,6 @@ interface ThreadCardsProps {
 export function ThreadCards({ groupId, list, listQuery, empty, end }: ThreadCardsProps) {
   const navigate = useNavigate()
   const reloadSubscriptions = useReloadSubscriptions()
-  const { fetchNextPage, hasNextPage, isFetchingNextPage } = list
-  const moreButton = useRef<HTMLButtonElement | null>(null)
   const cardList = useRef<HTMLUListElement | null>(null)
   const goToNextUnread = useNextUnread()
   const { markThreadRead } = useShownReadState()
@@ -82,26 +80,6 @@ export function ThreadCards({ groupId, list, listQuery, empty, end }: ThreadCard
     c: () => void markFocusedThreadRead(),
   })
 
-  useEffect(() => {
-    const button = moreButton.current
-    if (button === null || !hasNextPage || typeof IntersectionObserver === 'undefined') {
-      return
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting) && !isFetchingNextPage) {
-          void fetchNextPage()
-        }
-      },
-      // A little before the end is reached, so the owner rarely sees the button.
-      { rootMargin: '400px' },
-    )
-    observer.observe(button)
-    return () => {
-      observer.disconnect()
-    }
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage])
-
   const groupGone = list.error?.status === 404
   useEffect(() => {
     if (groupGone) {
@@ -145,17 +123,9 @@ export function ThreadCards({ groupId, list, listQuery, empty, end }: ThreadCard
           ))}
         </ul>
       )}
-      {hasNextPage ? (
-        <div className="mt-6 flex justify-center">
-          <Button
-            ref={moreButton}
-            type="button"
-            variant="outline"
-            disabled={isFetchingNextPage}
-            onClick={() => void fetchNextPage()}
-          >
-            {isFetchingNextPage ? 'Loading…' : 'Show more discussions'}
-          </Button>
+      {list.hasNextPage ? (
+        <div className="mt-6">
+          <MoreButton list={list} label="Show more discussions" />
         </div>
       ) : (
         end

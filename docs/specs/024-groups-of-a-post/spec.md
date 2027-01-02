@@ -128,7 +128,7 @@ None.
 - Headers: `Newsgroups` in the order of the list; `Followup-To` with a group and left out with none.
 - Checks: no group, 11 groups, a repeat, `followupTo` not in the list, an unknown group and one that does not allow posting are refused; a moderated group is accepted.
 - Stored group: the current group when it is in the list; otherwise the first subscribed group; not stored without one; each subscribed group is synchronized.
-- A retry with the same `Message-ID` sends the same groups.
+- A retry with the same `Message-ID` ([spec 009](../009-article-posting/spec.md), "Sending and errors") sends the same groups.
 - Frontend: the starting lists of a new discussion and of a reply (with and without `Followup-To`); adding with the suggestions and the keyboard; removing, and the last group kept; "Follow-ups to" shown from 2 groups, its starting value, and reset after removal; the warning from 4 groups; the limit of 10; both notes when the current group is removed or no group is subscribed; the toast after sending elsewhere.
 
 ## Implementation tasks

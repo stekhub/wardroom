@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useDraftOpen } from '@/posting/draftGuard'
 
 /** Where the setting "View" is kept in the browser (spec 019). */
 export const VIEW_STORAGE_KEY = 'wardroom.view'
@@ -109,10 +110,20 @@ function useWindowAtLeast(pixels: number): boolean {
   return wide
 }
 
-/** Whether the groups are shown in the classic view: it is chosen, and the screen is wide. */
+/**
+ * Whether the groups are shown in the classic view: it is chosen, and the screen is wide. While a
+ * draft is written the view stays as it is, also when the window becomes narrow or wide: the other
+ * view would start with a new editor, and the text would be lost (spec 009, "Drafts").
+ */
 export function useClassicView(): boolean {
   const wide = useWindowAtLeast(WIDE_SCREEN_PIXELS)
-  return useViewChoice() === 'classic' && wide
+  const wanted = useViewChoice() === 'classic' && wide
+  const draftOpen = useDraftOpen()
+  const [shown, setShown] = useState(wanted)
+  if (!draftOpen && shown !== wanted) {
+    setShown(wanted)
+  }
+  return draftOpen ? shown : wanted
 }
 
 /**

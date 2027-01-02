@@ -136,8 +136,7 @@ export function GroupView({ subscription, sort, date, openAt }: GroupViewProps) 
       <ArticlePaneSlot.Provider value={articlePane}>
         {/* The height of the window without the top bar. */}
         <div className="h-[calc(var(--page-height)-3rem)] min-h-[36rem] p-4">
-          {/* Each layout has its own split, so the other one starts anew. */}
-          <ClassicSplit key={layout} layout={layout} list={content} articleRef={setArticlePane} />
+          <ClassicSplit layout={layout} list={content} articleRef={setArticlePane} />
         </div>
       </ArticlePaneSlot.Provider>
     )

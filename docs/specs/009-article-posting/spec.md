@@ -55,11 +55,16 @@ The posting identity, writing new discussions and replies, quoting, the generate
 **Drafts**
 
 - Drafts are not saved. Leaving an editor that contains text asks "Discard draft?".
+- When the session ends while a draft is written, the draft is there again after the login. It stays in the open page only.
+- While a draft is written, the group does not change between the cards and the classic view when the width of the window changes.
 
 **Sending and errors**
 
 - On success, the editor closes and the post appears in the thread (see below).
-- On failure, the server's message is shown with a hint and a "try again" button. Trying again sends the same article with the same `Message-ID`, so a retry cannot create a duplicate. There is no automatic retry.
+- On failure, the server's message is shown with a hint and a "try again" button. There is no automatic retry.
+- The editor gets a `Message-ID` from Wardroom before the first attempt. When the outcome of an attempt is unknown, "Try again" sends exactly the same article with the same `Message-ID`, so it cannot be posted twice. When the owner changes the draft, or after the server clearly refused it, the next attempt gets a new `Message-ID`. If the outcome was unknown, the editor first says that the earlier version may have been sent.
+- The outcome is unknown when the server could not be reached or gave no answer, and when Wardroom gave no answer or failed unexpectedly.
+- "Try again" is offered as long as the draft is unchanged; after a change, "Send" sends it.
 
 | Situation | Hint |
 |---|---|
@@ -111,6 +116,7 @@ All endpoints require a session and the CSRF token for state-changing requests (
 |---|---|---|
 | `GET /api/servers/{id}/identity` | | `200` identity, or `null` fields if none; `404` |
 | `PUT /api/servers/{id}/identity` | `{ "name", "email", "signature" }` | `200`; `400` validation; `404` |
+| `POST /api/groups/{id}/message-ids` | | `201 { "messageId" }`; `404` unknown group; `409` no identity |
 | `POST /api/groups/{id}/articles` | Article draft | `201 { "articleId", "rootId", "messageId", "storedInGroupId" }`; `400` validation; `404` unknown group or parent; `409` no identity, posting not allowed in the group, or `Followup-To: poster`; `502` posting failed |
 
 **Article draft**
@@ -123,13 +129,14 @@ All endpoints require a session and the CSRF token for state-changing requests (
   "subject": "Re: Records vs. Lombok",
   "body": "Jane Doe wrote:\n> …\n\nMy answer…",
   "includeSignature": true,
-  "messageId": null
+  "messageId": "<k3Jx9QpLm2Vt7RbYc5Wd@example.org>",
+  "retry": false
 }
 ```
 
-`parentId` is `null` for a new discussion. `messageId` is `null` on the first attempt; a retry sends the `messageId` from the failed response. `newsgroups`, `followupTo` and `storedInGroupId` are described in [spec 024](../024-groups-of-a-post/spec.md).
+`parentId` is `null` for a new discussion. `messageId` was created for this article; with `null`, Wardroom creates one while posting. `retry` is `true` when an attempt with this `messageId` was made before and its outcome is unknown. `newsgroups`, `followupTo` and `storedInGroupId` are described in [spec 024](../024-groups-of-a-post/spec.md).
 
-A `502` carries `type` (`POSTING_NOT_ALLOWED`, `AUTH_REQUIRED`, `POSTING_FAILED`, `UNREACHABLE`), the server's message and the `messageId` to retry with.
+A `502` carries `type` (`POSTING_NOT_ALLOWED`, `AUTH_REQUIRED`, `POSTING_FAILED`, `UNREACHABLE`), the server's message and the `messageId` of the attempt.
 
 The connection test result of spec 002 gains `postingAllowed` (`true`, `false`, or `null` when the test of the server that takes the posts failed).
 
@@ -156,14 +163,17 @@ See "Sending and errors". In addition:
 | Situation | Behavior |
 |---|---|
 | Parent has no cached content | `409`; does not occur through the UI |
-| Retry with a `Message-ID` that the server already has (`441` duplicate) | Treated as success: the earlier attempt reached the server |
+| Retry after an unknown outcome with a `Message-ID` that the server already has (`441` duplicate) | Treated as success: the earlier attempt reached the server |
+| `441` duplicate on any other attempt | A failure like every `441` |
+| The server took the article, but Wardroom cannot store it | Treated as success, so the owner does not send it again. The article is not marked "Sent"; the synchronization brings it |
+| No answer from Wardroom, for example because the network is gone | The text is kept, and the editor says that it is not known whether the post was sent. "Try again" cannot create a duplicate |
 | Synchronization after posting fails | The post stays marked "Sent"; the next scheduled synchronization picks it up |
 
 ## Security considerations
 
 - Line breaks and other control characters are removed from the name, email, subject and signature before they are used in headers, so a value cannot add headers.
 - Group names taken from the parent's `Newsgroups` and `Followup-To` are checked against the newsgroup name syntax; invalid entries are dropped. The backend checks the names of a draft again, and against the group list of the server ([spec 024](../024-groups-of-a-post/spec.md)).
-- The `Message-ID` on retry is accepted only if it has the form Wardroom generates for this server's email domain.
+- A `Message-ID` of the draft is accepted only if it has the form Wardroom generates for this server's email domain.
 - The draft is plain text and rendered as text in the editor; nothing is interpreted as HTML.
 
 ## Testing requirements
@@ -173,7 +183,7 @@ Integration tests against a real SQLite database and the mock NNTP server (ADR 0
 - Headers: RFC 2047 encoding of name and subject, `References` construction and trimming, `Message-ID` form, `Content-Type`.
 - Body: flowed wrapping at 72 characters, quoted lines not rewrapped, space-stuffing, dot-stuffing and CRLF on the wire, emojis intact.
 - Target groups from `Followup-To` and `Newsgroups`; `Followup-To: poster` rejected; invalid group names dropped.
-- Responses `240`, `440`, `441`, `480` and unreachable map to the documented results; a retry reuses the `Message-ID`; a duplicate on retry counts as success.
+- Responses `240`, `440`, `441`, `480` and unreachable map to the documented results; a retry after an unknown outcome reuses the `Message-ID`, and a duplicate then counts as success; a duplicate otherwise is a failure.
 - The owner's article is stored, threaded and read; synchronization turns it into a normal article; unsubscribe deletes it if it has no location.
 - Connection test reports posting availability from capabilities and from the greeting.
 - Header injection: line breaks in name and subject do not produce extra headers.
@@ -194,3 +204,7 @@ Frontend component tests:
 ## Changes
 
 **2026-11-30, with step 24:** [spec 024](../024-groups-of-a-post/spec.md) changes "Target groups", the article draft, the answer to a post and the generated article. The owner chooses the groups of a post and where follow-ups go; the backend no longer computes the groups of a reply, it checks the list it receives.
+
+**2026-12-27, general fixes, added by the AI assistant and open to a veto:** a draft survives the end of the session and a change of the window's width ("Drafts"); a post that the server took but that cannot be stored counts as sent.
+
+**2027-01-01, approved by the owner:** the editor has the `Message-ID` before the first attempt and reuses it only when the outcome of an attempt is unknown ("Sending and errors", "API contracts"). This replaces "Trying again sends the same article with the same `Message-ID`" for an article the server clearly refused.

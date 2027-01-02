@@ -15,6 +15,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -34,7 +35,8 @@ import org.flywaydb.core.api.output.MigrateResult;
  *   <li>If migrations are pending on an existing database, it is first copied with {@code VACUUM INTO}. The copy is
  *       named after the version of Wardroom that used the database last. If the copy fails, no migration is
  *       applied.</li>
- *   <li>The pending migrations are applied. A failing migration aborts the startup; the backup stays.</li>
+ *   <li>The pending migrations are applied. A failing migration aborts the startup; the backup stays. The next
+ *       start tries again and writes no second backup, unless another version used the database in between.</li>
  *   <li>After a successful migration only the newest backups are kept.</li>
  *   <li>The version that is starting is stored in the database, for the name of the next backup.</li>
  * </ol>
@@ -46,6 +48,16 @@ class DatabaseMigrator {
 
     /** The key in {@code app_setting} under which the version that used the database last is stored (ADR 0032). */
     static final String VERSION_KEY = "app.version";
+
+    /**
+     * What follows the version while an update is not finished, with the schema version its backup has. Every version
+     * that starts writes its own version without it, so while it is there, nothing was changed since the backup.
+     */
+    private static final Pattern UNFINISHED_UPDATE =
+            Pattern.compile("(.*) \\(unfinished update from schema (.+)\\)");
+
+    /** Ends the name of a backup that is being written. */
+    private static final String INCOMPLETE = ".part";
 
     /** Stands in the backup name for a database that has no stored version. */
     static final String UNKNOWN_VERSION = "unknown";
@@ -84,10 +96,9 @@ class DatabaseMigrator {
         DataSource dataSource = flyway.getConfiguration().getDataSource();
         MigrationInfo current = info.current();
         int pending = info.pending().length;
-        boolean backedUp = false;
-        if (pending > 0 && current != null) {
-            backUp(dataSource, current.getVersion().getVersion());
-            backedUp = true;
+        boolean update = pending > 0 && current != null;
+        if (update) {
+            prepareUpdate(dataSource, current.getVersion().getVersion());
         }
 
         MigrateResult result = flyway.migrate();
@@ -96,10 +107,10 @@ class DatabaseMigrator {
                     result.targetSchemaVersion);
             replacePooledConnections(dataSource);
         }
-        if (backedUp) {
+        if (update) {
             deleteOldBackups();
         }
-        storeVersion(dataSource);
+        storeVersion(dataSource, applicationVersion);
     }
 
     /**
@@ -128,24 +139,80 @@ class DatabaseMigrator {
         }
     }
 
-    private void backUp(DataSource dataSource, String schemaVersion) {
-        String storedVersion = UNKNOWN_VERSION;
-        Path backup = backupDirectory;
+    /**
+     * Backs the database up, unless the last start did so and its update failed. The container is started again and
+     * again then, and a copy at every start would fill the disk and push out the copies that are needed.
+     */
+    private void prepareUpdate(DataSource dataSource, String schemaVersion) {
+        String storedVersion;
         try {
             storedVersion = storedVersion(dataSource);
-            backup = backupDirectory.resolve("wardroom-" + fileNamePart(storedVersion) + "-schema" + schemaVersion
-                    + "-" + TIMESTAMP.format(clock.instant()) + ".db");
+        } catch (SQLException e) {
+            throw new DatabaseStartupException("The version of the database could not be read: " + e.getMessage()
+                    + ". No migration was applied.", e);
+        }
+        Matcher unfinished = UNFINISHED_UPDATE.matcher(storedVersion);
+        if (unfinished.matches()) {
+            Optional<Path> backup = findBackup(unfinished.group(1), unfinished.group(2));
+            if (backup.isPresent()) {
+                log.warn("The last update was not finished. The backup from before it is {}; no other is written.",
+                        backup.get());
+                return;
+            }
+            storedVersion = unfinished.group(1);
+        }
+        backUp(dataSource, storedVersion, schemaVersion);
+        storeVersion(dataSource, storedVersion + " (unfinished update from schema " + schemaVersion + ")");
+    }
+
+    private Optional<Path> findBackup(String version, String schemaVersion) {
+        String nameStart = backupNameStart(version, schemaVersion);
+        try (Stream<Path> files = Files.list(backupDirectory)) {
+            return files.filter(file -> file.getFileName().toString().startsWith(nameStart)
+                    && BACKUP_FILE.matcher(file.getFileName().toString()).matches()).findFirst();
+        } catch (IOException e) {
+            return Optional.empty();
+        }
+    }
+
+    private static String backupNameStart(String version, String schemaVersion) {
+        return "wardroom-" + fileNamePart(version) + "-schema" + schemaVersion + "-";
+    }
+
+    /** The backup gets its name when it is complete, so what an interrupted one leaves behind is not taken for one. */
+    private void backUp(DataSource dataSource, String storedVersion, String schemaVersion) {
+        Path backup = backupDirectory.resolve(
+                backupNameStart(storedVersion, schemaVersion) + TIMESTAMP.format(clock.instant()) + ".db");
+        try {
             Files.createDirectories(backupDirectory);
+            deleteIncompleteBackups();
+            Path incomplete = backupDirectory.resolve(backup.getFileName() + INCOMPLETE);
             try (Connection connection = dataSource.getConnection();
                  Statement statement = connection.createStatement()) {
-                statement.execute("VACUUM INTO '" + backup.toString().replace("'", "''") + "'");
+                statement.execute("VACUUM INTO '" + incomplete.toString().replace("'", "''") + "'");
+            } catch (SQLException e) {
+                deleteIncompleteBackups();
+                throw e;
             }
+            Files.move(incomplete, backup);
         } catch (IOException | SQLException e) {
             throw new DatabaseStartupException("The database backup " + backup + " could not be written: "
                     + e.getMessage() + ". No migration was applied.", e);
         }
         log.info("Database backed up to {} before applying migrations; the data comes from Wardroom {}, "
                 + "Wardroom {} is starting", backup, fileNamePart(storedVersion), applicationVersion);
+    }
+
+    private void deleteIncompleteBackups() throws IOException {
+        try (Stream<Path> files = Files.list(backupDirectory)) {
+            for (Path file : files.toList()) {
+                String name = file.getFileName().toString();
+                if (name.endsWith(INCOMPLETE) && BACKUP_FILE.matcher(
+                        name.substring(0, name.length() - INCOMPLETE.length())).matches()) {
+                    Files.delete(file);
+                }
+            }
+        }
     }
 
     /** Read with plain SQL before the migrations, as ADR 0004 requires. */
@@ -164,7 +231,7 @@ class DatabaseMigrator {
         }
     }
 
-    private void storeVersion(DataSource dataSource) {
+    private static void storeVersion(DataSource dataSource, String version) {
         try (Connection connection = dataSource.getConnection()) {
             if (!hasSettingsTable(connection)) {
                 log.warn("The version could not be stored: the database has no table app_setting");
@@ -173,7 +240,7 @@ class DatabaseMigrator {
             try (PreparedStatement statement = connection.prepareStatement("INSERT INTO app_setting (key, value) "
                     + "VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")) {
                 statement.setString(1, VERSION_KEY);
-                statement.setString(2, applicationVersion);
+                statement.setString(2, version);
                 statement.executeUpdate();
             }
         } catch (SQLException e) {

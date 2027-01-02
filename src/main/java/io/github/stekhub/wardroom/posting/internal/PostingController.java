@@ -63,9 +63,17 @@ class PostingController {
             @Schema(description = "Whether the signature of the identity is appended; true when absent",
                     nullable = true)
             Boolean includeSignature,
-            @Schema(description = "Null at the first attempt; afterwards the messageId of the failed attempt, so "
-                    + "that trying again cannot create a second article", nullable = true)
-            String messageId) {
+            @Schema(description = "A messageId that was created for this article; null to have one created now",
+                    nullable = true)
+            String messageId,
+            @Schema(description = "Whether an attempt with this messageId was made before and it is not known how "
+                    + "it ended. When the server has the article then, that counts as sent. False when absent",
+                    nullable = true)
+            Boolean retry) {
+    }
+
+    @Schema(name = "NewMessageId")
+    record MessageIdBody(@NotNull String messageId) {
     }
 
     @Schema(name = "PostedArticle")
@@ -104,6 +112,19 @@ class PostingController {
                 identity.signature()));
     }
 
+    @Operation(summary = "Creates a Message-ID for an article that is going to be posted",
+            operationId = "createMessageId")
+    @ApiResponse(responseCode = "201", description = "The Message-ID; nothing is stored")
+    @ApiResponse(responseCode = "404", description = "No group has this ID, or the group is not subscribed",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "409", description = "No posting identity is set", content = @Content(
+            mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @PostMapping(path = "/api/groups/{groupId}/message-ids", produces = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    MessageIdBody createMessageId(@PathVariable long groupId) {
+        return new MessageIdBody(postingService.newMessageId(groupId));
+    }
+
     @Operation(summary = "Posts a new discussion or a reply from a subscribed group", operationId = "postArticle")
     @ApiResponse(responseCode = "201", description = "The server accepted the article. It is stored when it went "
             + "to a subscribed group")
@@ -118,7 +139,7 @@ class PostingController {
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "502", description = "The server did not take the article. The type is "
             + "POSTING_NOT_ALLOWED, AUTH_REQUIRED, POSTING_FAILED or UNREACHABLE, the detail is the message of "
-            + "the server, and messageId is what to try again with", content = @Content(
+            + "the server, and messageId is the one of the attempt", content = @Content(
             mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @PostMapping(path = "/api/groups/{groupId}/articles", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
@@ -126,7 +147,7 @@ class PostingController {
     PostedBody post(@PathVariable long groupId, @RequestBody DraftBody draft) {
         Posted posted = postingService.post(groupId, new Draft(draft.parentId(), draft.newsgroups(),
                 draft.followupTo(), draft.subject(), draft.body(), !Boolean.FALSE.equals(draft.includeSignature()),
-                draft.messageId()));
+                draft.messageId(), Boolean.TRUE.equals(draft.retry())));
         return new PostedBody(posted.articleId(), posted.rootId(), posted.messageId(), posted.storedInGroupId());
     }
 }

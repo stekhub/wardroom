@@ -13,6 +13,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -37,6 +38,8 @@ class DatabaseMigratorTest {
     private static final String V1 = "classpath:db/testmigration/v1";
     private static final String V2 = "classpath:db/testmigration/v2";
     private static final String V2_BROKEN = "classpath:db/testmigration/v2broken";
+    private static final String V3 = "classpath:db/testmigration/v3";
+    private static final String V3_BROKEN = "classpath:db/testmigration/v3broken";
 
     /** The version that used the database before the update, and the version that is starting. */
     private static final String PREVIOUS_VERSION = "0.8.0";
@@ -204,9 +207,66 @@ class DatabaseMigratorTest {
 
         assertThat(schemaVersion()).isEqualTo("1");
         assertThat(storedVersion()).as("the version is stored only after a successful migration")
-                .isEqualTo(PREVIOUS_VERSION);
+                .isEqualTo(PREVIOUS_VERSION + " (unfinished update from schema 1)");
         assertThat(backupFiles()).as("no backup is deleted when the migration failed").containsExactlyInAnyOrder(
                 NEW_BACKUP, "wardroom-v8-20250101T000000000Z.db", "wardroom-v9-20250301T000000000Z.db");
+    }
+
+    @Test
+    void anUpdateThatFailsAtEveryStartWritesOneBackupAndKeepsItWhenItSucceeds() throws IOException {
+        previousVersion.migrate(flyway(V1));
+        // The first migration is applied before the second one fails, so the later starts find another schema.
+        for (int start = 1; start <= 3; start++) {
+            DatabaseMigrator restarted = new DatabaseMigrator(backups, STARTING_VERSION,
+                    Clock.offset(CLOCK, Duration.ofMinutes(start - 1)));
+            assertThatThrownBy(() -> restarted.migrate(flyway(V1, V2, V3_BROKEN)))
+                    .isInstanceOf(FlywayException.class);
+            assertThat(backupFiles()).containsExactly(NEW_BACKUP);
+        }
+        assertThat(schemaVersion()).isEqualTo("2");
+
+        migrator.migrate(flyway(V1, V2, V3));
+
+        assertThat(schemaVersion()).isEqualTo("3");
+        assertThat(backupFiles()).as("the data as the previous version left it").containsExactly(NEW_BACKUP);
+        assertThat(storedVersion()).isEqualTo(STARTING_VERSION);
+    }
+
+    @Test
+    void anUpdateAfterThePreviousVersionWasUsedAgainWritesANewBackup() throws IOException {
+        previousVersion.migrate(flyway(V1));
+        assertThatThrownBy(() -> migrator.migrate(flyway(V1, V2_BROKEN))).isInstanceOf(FlywayException.class);
+        // The owner goes back to the previous version for a while.
+        previousVersion.migrate(flyway(V1));
+
+        new DatabaseMigrator(backups, STARTING_VERSION, Clock.offset(CLOCK, Duration.ofDays(7)))
+                .migrate(flyway(V1, V2));
+
+        assertThat(backupFiles()).containsExactlyInAnyOrder(NEW_BACKUP,
+                "wardroom-0.8.0-schema1-20260311T050607089Z.db");
+    }
+
+    @Test
+    void anUpdateWhoseBackupIsGoneWritesANewOne() throws IOException {
+        previousVersion.migrate(flyway(V1));
+        assertThatThrownBy(() -> migrator.migrate(flyway(V1, V2_BROKEN))).isInstanceOf(FlywayException.class);
+        Files.delete(backups.resolve(NEW_BACKUP));
+
+        migrator.migrate(flyway(V1, V2));
+
+        assertThat(backupFiles()).containsExactly(NEW_BACKUP);
+    }
+
+    @Test
+    void whatAnInterruptedBackupLeftBehindIsNoBackupAndIsDeleted() throws IOException {
+        previousVersion.migrate(flyway(V1));
+        Files.createDirectories(backups);
+        Files.writeString(backups.resolve("wardroom-0.8.0-schema1-20260301T000000000Z.db.part"), "half of a backup");
+        Files.writeString(backups.resolve("my-own-copy.db.part"), "not written by Wardroom");
+
+        migrator.migrate(flyway(V1, V2));
+
+        assertThat(backupFiles()).containsExactlyInAnyOrder(NEW_BACKUP, "my-own-copy.db.part");
     }
 
     @Test

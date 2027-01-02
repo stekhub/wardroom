@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import { ArticleCard } from '@/articles/ArticleCard'
 import { articleAddress } from '@/articles/articleAddress'
+import { MoreButton } from '@/components/MoreButton'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSubscriptions } from '@/groups/subscriptionState'
@@ -19,29 +19,7 @@ const SKELETON_ENTRIES = 3
 export function NewestPage() {
   const newest = useNewestArticles()
   const subscriptions = useSubscriptions()
-  const { fetchNextPage, hasNextPage, isFetchingNextPage } = newest
-  const moreButton = useRef<HTMLButtonElement | null>(null)
   const articles = newest.data?.pages.flatMap((page) => page.items)
-
-  // More articles are loaded when the end of the list scrolls into view, as in the thread list.
-  useEffect(() => {
-    const button = moreButton.current
-    if (button === null || !hasNextPage || typeof IntersectionObserver === 'undefined') {
-      return
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting) && !isFetchingNextPage) {
-          void fetchNextPage()
-        }
-      },
-      { rootMargin: '400px' },
-    )
-    observer.observe(button)
-    return () => {
-      observer.disconnect()
-    }
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage])
 
   return (
     <ReadingColumn>
@@ -111,17 +89,9 @@ export function NewestPage() {
               </li>
             ))}
           </ul>
-          {hasNextPage && (
-            <div className="mt-6 flex justify-center">
-              <Button
-                ref={moreButton}
-                type="button"
-                variant="outline"
-                disabled={isFetchingNextPage}
-                onClick={() => void fetchNextPage()}
-              >
-                {isFetchingNextPage ? 'Loading…' : 'Show older articles'}
-              </Button>
+          {newest.hasNextPage && (
+            <div className="mt-6">
+              <MoreButton list={newest} label="Show older articles" />
             </div>
           )}
         </>

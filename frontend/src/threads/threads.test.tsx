@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { App } from '@/App'
 import type { components } from '@/api/schema'
 import {
@@ -23,6 +23,10 @@ const HOUR = 3_600_000
 const DAY = 24 * HOUR
 const SYNCED = 1_795_000_000_000
 const MEDIUM_DATE = new Intl.DateTimeFormat('en', { dateStyle: 'medium' })
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 function openAt(path: string) {
   window.history.replaceState(null, '', path)
@@ -560,4 +564,73 @@ test('a thread that no longer exists says so and links to the group', async () =
     'href',
     '/groups/5',
   )
+})
+
+/** Reports everything it observes as visible, as a browser does at the end of a list. */
+class EverythingIsVisible {
+  private readonly callback: IntersectionObserverCallback
+  private stopped = false
+  constructor(callback: IntersectionObserverCallback) {
+    this.callback = callback
+  }
+  observe() {
+    window.setTimeout(() => {
+      if (!this.stopped) {
+        this.callback(
+          [{ isIntersecting: true } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver,
+        )
+      }
+    }, 0)
+  }
+  disconnect() {
+    this.stopped = true
+  }
+}
+
+test('the end of the list loads the next page, and a page that fails is asked for again only by a click', async () => {
+  vi.stubGlobal('IntersectionObserver', EverythingIsVisible)
+  const backend = backendWithThreads([])
+  const cursors: string[] = []
+  let failing = true
+  server.use(
+    http.get('/api/groups/:groupId/threads', ({ request }) => {
+      const cursor = new URL(request.url).searchParams.get('cursor')
+      if (cursor === null) {
+        return HttpResponse.json(testThreadPage([testThreadCard(1, 'First')], { nextCursor: 'a' }))
+      }
+      cursors.push(cursor)
+      if (cursor === 'a') {
+        return HttpResponse.json(testThreadPage([testThreadCard(2, 'Second')], { nextCursor: 'b' }))
+      }
+      return failing
+        ? problem(500, 'The database is busy.')
+        : HttpResponse.json(testThreadPage([testThreadCard(3, 'Third')]))
+    }),
+  )
+  openAt('/groups/5')
+
+  expect(await screen.findByText(/could not be loaded: The database is busy/)).toBeVisible()
+  // Long enough for many more requests, if the page asked again by itself.
+  await new Promise((resolve) => window.setTimeout(resolve, 300))
+  expect(cursors).toEqual(['a', 'b'])
+  expect(shownSubjects()).toEqual(['First', 'Second'])
+
+  failing = false
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await waitFor(() => {
+    expect(shownSubjects()).toEqual(['First', 'Second', 'Third'])
+  })
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(backend.lists).toEqual([])
+})
+
+test('"Load older discussions" can be tried again after a request without an answer', async () => {
+  backendWithThreads([testThreadCard(1, 'First')])
+  server.use(http.post('/api/groups/:groupId/ranges/:rangeId/extend', () => HttpResponse.error()))
+  openAt('/groups/5')
+  await userEvent.click(await screen.findByRole('button', { name: 'Load older discussions' }))
+
+  expect(await screen.findByText('Wardroom could not be reached. Try again.')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Load older discussions' })).toBeEnabled()
 })

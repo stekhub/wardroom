@@ -386,6 +386,21 @@ class RangeLoadTest {
     }
 
     @Test
+    void inAGroupThatHasBecomeEmptyNothingIsLoadedAndWhatIsStoredIsShown() {
+        int groupId = synchronizedGroup();
+        mockServer.on("GROUP example.talk").reply("211 0 0 0 example.talk");
+
+        MvcTestResult extended = extend(groupId, newestRangeId(groupId));
+        MvcTestResult jumped = jump(groupId, 300 * DAY_MILLIS);
+
+        assertThat(extended).hasStatusOk();
+        assertThat(TestInstallation.body(extended).get("atOldest").asBoolean()).isTrue();
+        assertThat(jumped).hasStatusOk();
+        assertThat(support.commands("OVER")).containsExactly("OVER 951-1000");
+        assertThat(support.ranges(groupId)).containsExactly("951-1000");
+    }
+
+    @Test
     void aRenumberedGroupIsLeftToTheSynchronization() {
         int groupId = synchronizedGroup();
         mockServer.on("GROUP example.talk").reply("211 40 1 40 example.talk");

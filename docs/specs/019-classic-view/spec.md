@@ -45,7 +45,7 @@ Open to a veto by the owner:
 - `Space` scrolls the article pane by one screen; at the end of the article, it does what `N` does. `R` and `C` work on the selected article and its thread. Changed by the owner on 2026-11-24.
 - Unread rows are bold and have a dot; the dot has a text for screen readers.
 - Ignored threads and authors are left out as in the card view.
-- A narrow screen always shows the card view; the setting says "Only on wide screens".
+- A narrow screen always shows the card view; the setting says "Only on wide screens". While a reply is written, the change waits until the draft is done ([spec 009](../009-article-posting/spec.md)).
 
 ## API contracts
 

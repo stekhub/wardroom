@@ -57,6 +57,7 @@ Fetching article overviews of subscribed groups: the background schedule, the fi
 
 - When the low watermark rises, locations below it are marked expired; their cached content stays readable.
 - When the high watermark is lower than the end of the newest range, the server has renumbered the group. The group's locations and ranges are deleted with the unsubscribe cleanup steps 2–4, keeping the subscription ([data model](../../architecture/data-model.md#lifecycle-rules)), and a first synchronization runs, whose articles arrive read (ADR 0039). The read state from before is lost.
+- When the server reports a group as empty with a high watermark of 0, all its locations are marked expired. Ranges, cached content and read state stay. This is not a renumbering. If articles with lower numbers appear later, the group is reset as renumbered then.
 
 **Cache size limit**
 
@@ -185,7 +186,7 @@ Integration tests against a real SQLite database and the mock NNTP server (ADR 0
 - Articles newly stored by load older and jump to date are read; articles already stored keep their read state.
 - A known article that gets a location in another group has the read state of its other locations there; a known article without a location is read.
 - Jump to date: finds the right end in a group with ascending dates; tolerates wrong dates and empty windows; a day before the oldest article fetches nothing and returns its date; an end inside an existing range fetches nothing; the fetch stops at the range below and merges with it; probes are not stored.
-- Expiry marks locations below the new low watermark; renumbering resets the group and runs a first synchronization, whose articles are read.
+- Expiry marks locations below the new low watermark; renumbering resets the group and runs a first synchronization, whose articles are read; a group that has become empty with a high watermark of 0 keeps its articles.
 - `411`, `481`, timeouts and an open circuit breaker produce the documented status.
 - At most `max_connections − 1` background connections per server; an interactive action gets a connection while all groups are synchronizing.
 - Overlapping runs are skipped; settings are validated against their ranges.

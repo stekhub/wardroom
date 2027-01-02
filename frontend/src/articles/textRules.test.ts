@@ -171,3 +171,14 @@ test('only valid http and https addresses can be opened', () => {
     expect(openableUrl(address), address).toBeNull()
   }
 })
+
+test('an article made to hold up the browser is searched for links quickly', () => {
+  const length = 300_000
+  const started = performance.now()
+  expect(links('http://a' + ')'.repeat(length))).toEqual(['http://a'])
+  expect(links('https://example.org/a' + '(])'.repeat(length / 3))).toHaveLength(1)
+  expect(links('https://%'.repeat(length / 9))).toEqual([])
+  expect(links('<http://a\n '.repeat(length / 11))).not.toEqual([])
+  // The first one alone took minutes when the work grew with the square of the length.
+  expect(performance.now() - started).toBeLessThan(5_000)
+})

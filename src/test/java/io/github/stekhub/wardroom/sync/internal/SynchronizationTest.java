@@ -408,6 +408,32 @@ class SynchronizationTest {
     }
 
     @Test
+    void aGroupThatHasBecomeEmptyKeepsItsArticlesAsExpiredUntilLowerNumbersShowARenumbering() {
+        int groupId = support.subscribe("example.talk");
+        mockServer.on("GROUP example.talk").once(MockReply.lines("211 50 51 100 example.talk"))
+                .once(MockReply.lines("211 0 0 0 example.talk")).once(MockReply.lines("211 1 101 101 example.talk"))
+                .reply("211 1 1 1 example.talk");
+        mockServer.on("OVER 51-100").reply(overviews(overview(60, "<a@example.org>")));
+        mockServer.on("OVER 101-101").reply(overviews(overview(101, "<b@example.org>")));
+        mockServer.on("OVER 1-1").reply(overviews(overview(1, "<c@example.org>")));
+        support.synchronize(groupId);
+        TestReadState.markAllUnread(database);
+
+        JsonNode emptied = support.synchronize(groupId);
+
+        assertThat(support.messageIds()).containsExactly("<a@example.org>");
+        assertThat(database.fetchCount(ARTICLE_LOCATION, ARTICLE_LOCATION.EXPIRED_AT.isNotNull())).isEqualTo(1);
+        assertThat(support.ranges(groupId)).containsExactly("51-100");
+        assertThat(emptied.get("unreadCount").asInt()).as("the read state stays").isEqualTo(1);
+
+        support.synchronize(groupId);
+        assertThat(support.messageIds()).as("the numbers went on").hasSize(2);
+
+        support.synchronize(groupId);
+        assertThat(support.messageIds()).as("the numbers started again").containsExactly("<c@example.org>");
+    }
+
+    @Test
     void renumberingResetsTheGroupAndRunsAFirstSynchronization(CapturedOutput output) {
         int groupId = support.subscribe("example.talk");
         int other = support.subscribe("example.misc");
